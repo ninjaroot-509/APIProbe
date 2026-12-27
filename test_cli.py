@@ -1,0 +1,67 @@
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path == '/slow':
+            time.sleep(0.3)
+        self.send_response(204 if self.headers.get('Authorization') == 'Bearer secret-token' else 401)
+        self.end_headers()
+
+    def log_message(self, *args):
+        pass
+
+
+class CLITest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
+        cls.thread.start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.server.server_close()
+        cls.thread.join()
+
+    def run_cli(self, requests):
+        with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8') as file:
+            json.dump({'requests': requests}, file)
+            file.flush()
+            return subprocess.run([sys.executable, '-B', '-m', 'apiprobe', file.name],
+                                  capture_output=True, text=True,
+                                  env={**os.environ, 'TEST_TOKEN': 'secret-token'})
+
+    def test_success_and_timeout_do_not_expose_token(self):
+        base = f'http://127.0.0.1:{self.server.server_port}'
+        result = self.run_cli([
+            {'url': base, 'expect_status': 204, 'bearer_token_env': 'TEST_TOKEN'},
+            {'url': base + '/slow', 'timeout': 0.05, 'bearer_token_env': 'TEST_TOKEN'},
+        ])
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('Request 1: PASS', result.stdout)
+        self.assertIn('Request 2: FAIL - Request timed out', result.stdout)
+        self.assertNotIn('secret-token', result.stdout + result.stderr)
+
+    def test_rejects_remote_and_hostname(self):
+        for url in ('http://example.com/', 'http://localhost/', 'http://192.168.1.1/'):
+            with self.subTest(url=url):
+                self.assertEqual(self.run_cli([{'url': url}]).returncode, 1)
+
+    def test_status_mismatch(self):
+        result = self.run_cli([{'url': f'http://127.0.0.1:{self.server.server_port}', 'expect_status': 204}])
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('HTTP 401; expected 204', result.stdout)
+
+
+if __name__ == '__main__':
+    unittest.main()

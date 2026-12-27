@@ -1,0 +1,73 @@
+"""Run a JSON collection against explicitly local HTTP servers."""
+import argparse
+import http.client
+import ipaddress
+import json
+import os
+import socket
+import sys
+from urllib.parse import urlsplit
+
+
+def run_item(item):
+    try:
+        url = urlsplit(item['url'])
+        address = ipaddress.ip_address(url.hostname or '')
+        if url.scheme != 'http' or not address.is_loopback or url.username or url.password or url.fragment:
+            raise ValueError('Only literal loopback HTTP URLs are allowed')
+        timeout = float(item.get('timeout', 5))
+        if not 0 < timeout <= 60:
+            raise ValueError('Timeout must be between 0 and 60 seconds')
+        expected = item.get('expect_status', 200)
+        if type(expected) is not int or not 100 <= expected <= 599:
+            raise ValueError('Invalid expected status')
+        headers = {}
+        token_env = item.get('bearer_token_env')
+        if token_env:
+            token = os.environ.get(token_env)
+            if not token:
+                raise ValueError('Token environment variable is missing')
+            headers['Authorization'] = 'Bearer ' + token
+        path = url.path or '/'
+        if url.query:
+            path += '?' + url.query
+        connection = http.client.HTTPConnection(str(address), url.port or 80, timeout=timeout)
+        try:
+            connection.request('GET', path, headers=headers)
+            response = connection.getresponse()
+            status = response.status
+        finally:
+            connection.close()
+        return status == expected, f'HTTP {status}; expected {expected}'
+    except socket.timeout:
+        return False, 'Request timed out'
+    except (AttributeError, KeyError, TypeError, ValueError, OverflowError, OSError, http.client.HTTPException):
+        # Do not include exception text: URLs, headers and token values may be sensitive.
+        return False, 'Invalid request, connection error, or timeout'
+
+
+def main():
+    parser = argparse.ArgumentParser(description='Validate a local HTTP collection')
+    parser.add_argument('collection', help='Path to a JSON collection')
+    args = parser.parse_args()
+    try:
+        with open(args.collection, encoding='utf-8') as source:
+            collection = json.load(source)
+        if not isinstance(collection, dict) or not isinstance(collection.get('requests'), list) or not collection['requests']:
+            raise ValueError('Invalid collection')
+    except (OSError, ValueError, UnicodeError):
+        print('Could not read a valid collection', file=sys.stderr)
+        return 2
+    passed = True
+    for index, item in enumerate(collection['requests'], 1):
+        if not isinstance(item, dict):
+            ok, message = False, 'Invalid request'
+        else:
+            ok, message = run_item(item)
+        print(f'Request {index}: {"PASS" if ok else "FAIL"} - {message}')
+        passed = passed and ok
+    return 0 if passed else 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())

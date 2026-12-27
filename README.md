@@ -1,6 +1,6 @@
 # APIProbe
 
-Projet en préparation sous licence MIT. Le MVP reste à implémenter.
+Outil de validation de collections HTTP sous licence MIT.
 
 ## Plan de travail
 
@@ -15,3 +15,17 @@ Critère de validation du MVP — Tester une réponse locale valide et un timeou
 uv run --isolated --no-project --python 3.12 python -m unittest test_setup.py
 
 Ce contrôle vérifie uniquement les prérequis et la documentation. Lors du premier développement, verrouiller les dépendances et ajouter le test fonctionnel décrit ci-dessus.
+
+## CLI locale
+
+Le MVP utilise Python 3.12 et la bibliothèque standard uniquement (voir `requirements.lock`). Il accepte uniquement les adresses HTTP loopback littérales, par exemple `127.0.0.1` et `[::1]`. Les noms d'hôte, destinations distantes et redirections automatiques ne sont pas pris en charge.
+
+Créez une collection JSON :
+
+```json
+{"requests": [{"url": "http://127.0.0.1:8000/health", "expect_status": 200, "timeout": 2, "bearer_token_env": "API_TOKEN"}]}
+```
+
+Définissez `API_TOKEN` dans l'environnement si l'authentification est nécessaire, puis exécutez `python -m apiprobe collection.json`. Chaque requête est un GET ; le code de sortie vaut 0 si toutes les assertions passent, 1 en cas d'échec et 2 si la collection est invalide. N'inscrivez pas de secrets dans les URL ou le fichier de collection.
+
+Tests : `python -B -m unittest discover -v`.

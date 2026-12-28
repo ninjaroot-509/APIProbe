@@ -155,6 +155,26 @@ class CLITest(unittest.TestCase):
         self.assertEqual(result.returncode, 0)
         self.assertTrue(json.loads(result.stdout)['passed'])
 
+    def test_html_report_redacts_values_and_reports_failure(self):
+        base = f'http://127.0.0.1:{self.server.server_port}'
+        result = self.run_cli([{'url': base + '/json', 'bearer_token_env': 'TEST_TOKEN',
+                                'expect_json': {'message': 'expected-secret'}},
+                               {'url': base + '/?query-secret', 'expect_status': 401}], '--html')
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('<!doctype html>', result.stdout)
+        self.assertIn('Overall: FAIL', result.stdout)
+        self.assertIn('Request 1: FAIL', result.stdout)
+        self.assertIn('Request 2: PASS', result.stdout)
+        for secret in ('query-secret', 'secret-token', 'expected-secret', 'secret-header-value', 'private-value'):
+            self.assertNotIn(secret, result.stdout + result.stderr)
+
+    def test_html_report_success_and_exclusive_formats(self):
+        item = {'url': f'http://127.0.0.1:{self.server.server_port}', 'expect_status': 401}
+        result = self.run_cli([item], '--html')
+        self.assertEqual(result.returncode, 0)
+        self.assertIn('Overall: PASS', result.stdout)
+        self.assertEqual(self.run_cli([item], '--html', '--json').returncode, 2)
+
 
 if __name__ == '__main__':
     unittest.main()

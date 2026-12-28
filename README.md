@@ -30,6 +30,6 @@ Définissez `API_TOKEN` dans l'environnement si l'authentification est nécessai
 
 Une requête peut aussi contenir `"expect_headers": {"Content-Type": "application/json"}`. Les noms d'en-têtes sont comparés sans tenir compte de la casse et chaque valeur attendue doit correspondre exactement à une valeur reçue. Les valeurs ne sont pas affichées dans les résultats ; ne placez pas de secrets dans la collection.
 
-`"expect_json": {"ok": true}` compare le corps JSON complet, sans tenir compte de l'ordre des clés d'objet. Les types et représentations numériques doivent correspondre. Le corps est limité à 1 Mio pour cette assertion ; un JSON invalide, trop grand ou différent échoue sans afficher son contenu.
+`"expect_json": {"ok": true}` compare le corps JSON complet, sans tenir compte de l'ordre des clés d'objet. Les types décodés doivent correspondre, y compris entier et flottant. Le corps est limité à 1 Mio pour cette assertion ; un JSON invalide, trop grand ou différent échoue sans afficher son contenu.
 
 Tests : `python -B -m unittest discover -v`.

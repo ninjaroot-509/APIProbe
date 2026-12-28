@@ -39,3 +39,5 @@ Tests : `python -B -m unittest discover -v`.
 Utilisez `python -m apiprobe --json collection.json` pour obtenir sur la sortie standard un rapport JSON contenant le résultat global et, pour chaque requête, son numéro, son résultat et un diagnostic expurgé. Le rapport ne contient ni URL, ni jetons, ni en-têtes, ni corps de réponse. Les codes de sortie restent identiques ; redirigez la sortie vers un fichier si nécessaire.
 
 `python -m apiprobe --html collection.json > rapport.html` produit un rapport HTML autonome avec les mêmes informations expurgées. Les options `--html` et `--json` sont exclusives.
+
+Les rapports incluent la durée écoulée en millisecondes pour chaque requête (`elapsed_ms` en JSON), mesurée avec une horloge monotone. Elle comprend la validation locale et, si demandée, la lecture du corps : ce n'est pas uniquement la latence réseau.

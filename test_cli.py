@@ -106,6 +106,13 @@ class CLITest(unittest.TestCase):
                 self.assertFalse(ok)
                 connection.assert_not_called()
 
+    def test_invalid_token_environment_settings_do_not_connect(self):
+        for name in ('', None, False, 0, 'BAD=NAME', 'BAD\x00NAME', 'MISSING_TEST_TOKEN'):
+            with self.subTest(name=name), patch('apiprobe.__main__.http.client.HTTPConnection') as connection:
+                ok, _ = run_item({'url': 'http://127.0.0.1/', 'bearer_token_env': name})
+                self.assertFalse(ok)
+                connection.assert_not_called()
+
     def test_deeply_nested_json_is_reported_as_invalid(self):
         with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8') as file:
             file.write('[' * 2000 + '0' + ']' * 2000)

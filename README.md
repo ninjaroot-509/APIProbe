@@ -28,6 +28,8 @@ Créez une collection JSON :
 
 Définissez `API_TOKEN` dans l'environnement si l'authentification est nécessaire, puis exécutez `python -m apiprobe collection.json`. Chaque requête est un GET ; le code de sortie vaut 0 si toutes les assertions passent, 1 en cas d'échec et 2 si la collection est invalide. N'inscrivez pas de secrets dans les URL ou le fichier de collection.
 
+Si `bearer_token_env` est présent, il doit nommer une variable d'environnement non vide dont la valeur est définie et non vide ; sinon la requête échoue avant toute connexion.
+
 Une requête peut aussi contenir `"expect_headers": {"Content-Type": "application/json"}`. Les noms d'en-têtes sont comparés sans tenir compte de la casse et chaque valeur attendue doit correspondre exactement à une valeur reçue. Les valeurs ne sont pas affichées dans les résultats ; ne placez pas de secrets dans la collection.
 
 `"expect_json": {"ok": true}` compare le corps JSON complet, sans tenir compte de l'ordre des clés d'objet. Les types décodés doivent correspondre, y compris entier et flottant. Le corps est limité à 1 Mio pour cette assertion ; un JSON invalide, trop grand ou différent échoue sans afficher son contenu.

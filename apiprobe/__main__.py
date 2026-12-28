@@ -41,8 +41,10 @@ def run_item(item):
             raise ValueError('Invalid expected headers')
         expected_json = canonical_json(item['expect_json']) if 'expect_json' in item else None
         headers = {}
-        token_env = item.get('bearer_token_env')
-        if token_env:
+        if 'bearer_token_env' in item:
+            token_env = item['bearer_token_env']
+            if not isinstance(token_env, str) or not token_env or '=' in token_env or '\x00' in token_env:
+                raise ValueError('Invalid token environment variable name')
             token = os.environ.get(token_env)
             if not token:
                 raise ValueError('Token environment variable is missing')

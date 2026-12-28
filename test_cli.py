@@ -14,6 +14,16 @@ from apiprobe.__main__ import run_item
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
+        if self.path.startswith('/json'):
+            body = {'/json': b'{"message":"private-value","ok":true}',
+                    '/json-invalid': b'{bad', '/json-large': b' ' * (1024 * 1024 + 1)}[self.path]
+            self.send_response(200)
+            self.end_headers()
+            try:
+                self.wfile.write(body)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            return
         if self.path == '/slow':
             time.sleep(0.3)
         self.send_response(204 if self.headers.get('Authorization') == 'Bearer secret-token' else 401)
@@ -105,6 +115,17 @@ class CLITest(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertEqual(result.stderr.strip(), 'Could not read a valid collection')
         self.assertNotIn('Traceback', result.stderr)
+
+    def test_json_body_assertions(self):
+        base = f'http://127.0.0.1:{self.server.server_port}'
+        cases = [('/json', {'ok': True, 'message': 'private-value'}, 0),
+                 ('/json', {'ok': 1, 'message': 'private-value'}, 1),
+                 ('/json-invalid', {}, 1), ('/json-large', {}, 1)]
+        for path, expected, code in cases:
+            with self.subTest(path=path, expected=expected):
+                result = self.run_cli([{'url': base + path, 'expect_json': expected}])
+                self.assertEqual(result.returncode, code)
+                self.assertNotIn('private-value', result.stdout + result.stderr)
 
 
 if __name__ == '__main__':

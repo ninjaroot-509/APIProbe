@@ -146,6 +146,8 @@ class CLITest(unittest.TestCase):
         self.assertFalse(report['passed'])
         self.assertEqual([row['passed'] for row in report['results']], [False, True])
         self.assertEqual([row['request'] for row in report['results']], [1, 2])
+        self.assertTrue(all(isinstance(row['elapsed_ms'], (int, float)) and row['elapsed_ms'] >= 0
+                            for row in report['results']))
         for secret in ('query-secret', 'secret-token', 'expected-secret', 'secret-header-value', 'private-value'):
             self.assertNotIn(secret, result.stdout + result.stderr)
 
@@ -165,6 +167,7 @@ class CLITest(unittest.TestCase):
         self.assertIn('Overall: FAIL', result.stdout)
         self.assertIn('Request 1: FAIL', result.stdout)
         self.assertIn('Request 2: PASS', result.stdout)
+        self.assertIn(' ms)</li>', result.stdout)
         for secret in ('query-secret', 'secret-token', 'expected-secret', 'secret-header-value', 'private-value'):
             self.assertNotIn(secret, result.stdout + result.stderr)
 

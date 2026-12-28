@@ -7,6 +7,7 @@ import json
 import os
 import socket
 import sys
+import time
 from urllib.parse import urlsplit
 
 MAX_BODY_BYTES = 1024 * 1024
@@ -101,12 +102,14 @@ def main():
     passed = True
     results = []
     for index, item in enumerate(collection['requests'], 1):
+        start = time.monotonic()
         if not isinstance(item, dict):
             ok, message = False, 'Invalid request'
         else:
             ok, message = run_item(item)
+        elapsed_ms = round((time.monotonic() - start) * 1000, 3)
         if args.json or args.html:
-            results.append({'request': index, 'passed': ok, 'message': message})
+            results.append({'request': index, 'passed': ok, 'message': message, 'elapsed_ms': elapsed_ms})
         else:
             print(f'Request {index}: {"PASS" if ok else "FAIL"} - {message}')
         passed = passed and ok
@@ -118,7 +121,8 @@ def main():
         print(f'<p>Overall: {"PASS" if passed else "FAIL"}</p><ol>')
         for result in results:
             status = 'PASS' if result['passed'] else 'FAIL'
-            print(f'<li>Request {result["request"]}: {status} - {html.escape(result["message"])}</li>')
+            print(f'<li>Request {result["request"]}: {status} - {html.escape(result["message"])} '
+                  f'({result["elapsed_ms"]} ms)</li>')
         print('</ol></body></html>')
     return 0 if passed else 1
 

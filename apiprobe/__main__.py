@@ -8,6 +8,12 @@ import socket
 import sys
 from urllib.parse import urlsplit
 
+MAX_BODY_BYTES = 1024 * 1024
+
+
+def canonical_json(value):
+    return json.dumps(value, sort_keys=True, separators=(',', ':'), allow_nan=False)
+
 
 def run_item(item):
     try:
@@ -33,6 +39,7 @@ def run_item(item):
             for name, value in expected_headers.items()
         ):
             raise ValueError('Invalid expected headers')
+        expected_json = canonical_json(item['expect_json']) if 'expect_json' in item else None
         headers = {}
         token_env = item.get('bearer_token_env')
         if token_env:
@@ -50,14 +57,25 @@ def run_item(item):
             status = response.status
             headers_match = all(value in response.headers.get_all(name, [])
                                 for name, value in expected_headers.items())
+            body_matches = True
+            if expected_json is not None:
+                body = response.read(MAX_BODY_BYTES + 1)
+                if len(body) > MAX_BODY_BYTES:
+                    return False, 'Response JSON assertion failed'
+                try:
+                    body_matches = canonical_json(json.loads(body)) == expected_json
+                except (ValueError, UnicodeError, RecursionError):
+                    body_matches = False
         finally:
             connection.close()
         if not headers_match:
             return False, 'Response header assertion failed'
+        if not body_matches:
+            return False, 'Response JSON assertion failed'
         return status == expected, f'HTTP {status}; expected {expected}'
     except socket.timeout:
         return False, 'Request timed out'
-    except (AttributeError, KeyError, TypeError, ValueError, OverflowError, OSError, http.client.HTTPException):
+    except (AttributeError, KeyError, TypeError, ValueError, OverflowError, RecursionError, OSError, http.client.HTTPException):
         # Do not include exception text: URLs, headers and token values may be sensitive.
         return False, 'Invalid request, connection error, or timeout'
 

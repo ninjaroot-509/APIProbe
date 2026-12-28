@@ -11,7 +11,10 @@ from urllib.parse import urlsplit
 
 def run_item(item):
     try:
-        url = urlsplit(item['url'])
+        raw_url = item['url']
+        if not isinstance(raw_url, str) or any(ord(char) <= 32 or ord(char) == 127 for char in raw_url):
+            raise ValueError('Invalid URL characters')
+        url = urlsplit(raw_url)
         address = ipaddress.ip_address(url.hostname or '')
         if url.scheme != 'http' or not address.is_loopback or url.username or url.password or url.fragment:
             raise ValueError('Only literal loopback HTTP URLs are allowed')

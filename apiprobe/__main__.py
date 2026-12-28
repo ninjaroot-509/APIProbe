@@ -15,6 +15,9 @@ def run_item(item):
         address = ipaddress.ip_address(url.hostname or '')
         if url.scheme != 'http' or not address.is_loopback or url.username or url.password or url.fragment:
             raise ValueError('Only literal loopback HTTP URLs are allowed')
+        port = url.port
+        if port == 0:
+            raise ValueError('Port zero is not a valid destination')
         timeout = float(item.get('timeout', 5))
         if not 0 < timeout <= 60:
             raise ValueError('Timeout must be between 0 and 60 seconds')
@@ -31,7 +34,7 @@ def run_item(item):
         path = url.path or '/'
         if url.query:
             path += '?' + url.query
-        connection = http.client.HTTPConnection(str(address), url.port or 80, timeout=timeout)
+        connection = http.client.HTTPConnection(str(address), 80 if port is None else port, timeout=timeout)
         try:
             connection.request('GET', path, headers=headers)
             response = connection.getresponse()

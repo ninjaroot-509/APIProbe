@@ -72,6 +72,14 @@ class CLITest(unittest.TestCase):
         self.assertFalse(ok)
         connection.assert_not_called()
 
+    def test_control_characters_in_url_do_not_connect(self):
+        for url in ('http://127.0.0.1/\nsecret', '\thttp://127.0.0.1/',
+                    'http://127.0.0.1/has space', 'http://127.0.0.1/\x7f'):
+            with self.subTest(url=url), patch('apiprobe.__main__.http.client.HTTPConnection') as connection:
+                ok, _ = run_item({'url': url})
+                self.assertFalse(ok)
+                connection.assert_not_called()
+
     def test_response_header_assertions(self):
         url = f'http://127.0.0.1:{self.server.server_port}'
         for headers, code in [({'x-probe': 'secret-header-value'}, 0),

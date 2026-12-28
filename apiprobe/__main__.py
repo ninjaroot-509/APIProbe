@@ -24,6 +24,12 @@ def run_item(item):
         expected = item.get('expect_status', 200)
         if type(expected) is not int or not 100 <= expected <= 599:
             raise ValueError('Invalid expected status')
+        expected_headers = item.get('expect_headers', {})
+        if not isinstance(expected_headers, dict) or any(
+            not isinstance(name, str) or not name or not isinstance(value, str)
+            for name, value in expected_headers.items()
+        ):
+            raise ValueError('Invalid expected headers')
         headers = {}
         token_env = item.get('bearer_token_env')
         if token_env:
@@ -39,8 +45,12 @@ def run_item(item):
             connection.request('GET', path, headers=headers)
             response = connection.getresponse()
             status = response.status
+            headers_match = all(value in response.headers.get_all(name, [])
+                                for name, value in expected_headers.items())
         finally:
             connection.close()
+        if not headers_match:
+            return False, 'Response header assertion failed'
         return status == expected, f'HTTP {status}; expected {expected}'
     except socket.timeout:
         return False, 'Request timed out'

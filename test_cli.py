@@ -7,6 +7,9 @@ import threading
 import time
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from unittest.mock import patch
+
+from apiprobe.__main__ import run_item
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -61,6 +64,12 @@ class CLITest(unittest.TestCase):
         result = self.run_cli([{'url': f'http://127.0.0.1:{self.server.server_port}', 'expect_status': 204}])
         self.assertEqual(result.returncode, 1)
         self.assertIn('HTTP 401; expected 204', result.stdout)
+
+    def test_port_zero_is_rejected_without_connecting(self):
+        with patch('apiprobe.__main__.http.client.HTTPConnection') as connection:
+            ok, _ = run_item({'url': 'http://127.0.0.1:0/'})
+        self.assertFalse(ok)
+        connection.assert_not_called()
 
 
 if __name__ == '__main__':

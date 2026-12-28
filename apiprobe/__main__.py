@@ -68,7 +68,7 @@ def main():
             collection = json.load(source)
         if not isinstance(collection, dict) or not isinstance(collection.get('requests'), list) or not collection['requests']:
             raise ValueError('Invalid collection')
-    except (OSError, ValueError, UnicodeError):
+    except (OSError, ValueError, UnicodeError, RecursionError):
         print('Could not read a valid collection', file=sys.stderr)
         return 2
     passed = True

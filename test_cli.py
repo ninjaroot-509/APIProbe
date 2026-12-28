@@ -88,6 +88,16 @@ class CLITest(unittest.TestCase):
                 self.assertFalse(ok)
                 connection.assert_not_called()
 
+    def test_deeply_nested_json_is_reported_as_invalid(self):
+        with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8') as file:
+            file.write('[' * 2000 + '0' + ']' * 2000)
+            file.flush()
+            result = subprocess.run([sys.executable, '-B', '-m', 'apiprobe', file.name],
+                                    capture_output=True, text=True)
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(result.stderr.strip(), 'Could not read a valid collection')
+        self.assertNotIn('Traceback', result.stderr)
+
 
 if __name__ == '__main__':
     unittest.main()

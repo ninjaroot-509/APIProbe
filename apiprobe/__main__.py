@@ -1,5 +1,6 @@
 """Run a JSON collection against explicitly local HTTP servers."""
 import argparse
+import html
 import http.client
 import ipaddress
 import json
@@ -84,7 +85,9 @@ def run_item(item):
 
 def main():
     parser = argparse.ArgumentParser(description='Validate a local HTTP collection')
-    parser.add_argument('--json', action='store_true', help='Write a redacted JSON report to stdout')
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument('--json', action='store_true', help='Write a redacted JSON report to stdout')
+    output.add_argument('--html', action='store_true', help='Write a redacted HTML report to stdout')
     parser.add_argument('collection', help='Path to a JSON collection')
     args = parser.parse_args()
     try:
@@ -102,13 +105,21 @@ def main():
             ok, message = False, 'Invalid request'
         else:
             ok, message = run_item(item)
-        if args.json:
+        if args.json or args.html:
             results.append({'request': index, 'passed': ok, 'message': message})
         else:
             print(f'Request {index}: {"PASS" if ok else "FAIL"} - {message}')
         passed = passed and ok
     if args.json:
         print(json.dumps({'passed': passed, 'results': results}))
+    elif args.html:
+        print('<!doctype html><html lang="en"><head><meta charset="utf-8">'
+              '<title>APIProbe report</title></head><body><h1>APIProbe report</h1>')
+        print(f'<p>Overall: {"PASS" if passed else "FAIL"}</p><ol>')
+        for result in results:
+            status = 'PASS' if result['passed'] else 'FAIL'
+            print(f'<li>Request {result["request"]}: {status} - {html.escape(result["message"])}</li>')
+        print('</ol></body></html>')
     return 0 if passed else 1
 
 

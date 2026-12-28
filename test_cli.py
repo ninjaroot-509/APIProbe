@@ -17,6 +17,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == '/slow':
             time.sleep(0.3)
         self.send_response(204 if self.headers.get('Authorization') == 'Bearer secret-token' else 401)
+        self.send_header('X-Probe', 'secret-header-value')
         self.end_headers()
 
     def log_message(self, *args):
@@ -70,6 +71,22 @@ class CLITest(unittest.TestCase):
             ok, _ = run_item({'url': 'http://127.0.0.1:0/'})
         self.assertFalse(ok)
         connection.assert_not_called()
+
+    def test_response_header_assertions(self):
+        url = f'http://127.0.0.1:{self.server.server_port}'
+        for headers, code in [({'x-probe': 'secret-header-value'}, 0),
+                              ({'X-Probe': 'wrong'}, 1), ({'Missing': 'x'}, 1)]:
+            with self.subTest(headers=headers):
+                result = self.run_cli([{'url': url, 'expect_status': 401, 'expect_headers': headers}])
+                self.assertEqual(result.returncode, code)
+                self.assertNotIn('secret-header-value', result.stdout + result.stderr)
+
+    def test_invalid_header_assertions_do_not_connect(self):
+        for headers in ([], {'X-Probe': 1}, {'': 'value'}):
+            with self.subTest(headers=headers), patch('apiprobe.__main__.http.client.HTTPConnection') as connection:
+                ok, _ = run_item({'url': 'http://127.0.0.1/', 'expect_headers': headers})
+                self.assertFalse(ok)
+                connection.assert_not_called()
 
 
 if __name__ == '__main__':

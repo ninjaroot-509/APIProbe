@@ -84,6 +84,7 @@ def run_item(item):
 
 def main():
     parser = argparse.ArgumentParser(description='Validate a local HTTP collection')
+    parser.add_argument('--json', action='store_true', help='Write a redacted JSON report to stdout')
     parser.add_argument('collection', help='Path to a JSON collection')
     args = parser.parse_args()
     try:
@@ -95,13 +96,19 @@ def main():
         print('Could not read a valid collection', file=sys.stderr)
         return 2
     passed = True
+    results = []
     for index, item in enumerate(collection['requests'], 1):
         if not isinstance(item, dict):
             ok, message = False, 'Invalid request'
         else:
             ok, message = run_item(item)
-        print(f'Request {index}: {"PASS" if ok else "FAIL"} - {message}')
+        if args.json:
+            results.append({'request': index, 'passed': ok, 'message': message})
+        else:
+            print(f'Request {index}: {"PASS" if ok else "FAIL"} - {message}')
         passed = passed and ok
+    if args.json:
+        print(json.dumps({'passed': passed, 'results': results}))
     return 0 if passed else 1
 
 

@@ -47,11 +47,11 @@ class CLITest(unittest.TestCase):
         cls.server.server_close()
         cls.thread.join()
 
-    def run_cli(self, requests):
+    def run_cli(self, requests, *options):
         with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8') as file:
             json.dump({'requests': requests}, file)
             file.flush()
-            return subprocess.run([sys.executable, '-B', '-m', 'apiprobe', file.name],
+            return subprocess.run([sys.executable, '-B', '-m', 'apiprobe', *options, file.name],
                                   capture_output=True, text=True,
                                   env={**os.environ, 'TEST_TOKEN': 'secret-token'})
 
@@ -133,6 +133,27 @@ class CLITest(unittest.TestCase):
                 result = self.run_cli([{'url': base + path, 'expect_json': expected}])
                 self.assertEqual(result.returncode, code)
                 self.assertNotIn('private-value', result.stdout + result.stderr)
+
+    def test_json_report_redacts_sensitive_data_and_preserves_failures(self):
+        base = f'http://127.0.0.1:{self.server.server_port}'
+        result = self.run_cli([
+            {'url': base + '/json', 'bearer_token_env': 'TEST_TOKEN',
+             'expect_json': {'message': 'expected-secret'}},
+            {'url': base + '/?query-secret', 'expect_status': 401},
+        ], '--json')
+        self.assertEqual(result.returncode, 1)
+        report = json.loads(result.stdout)
+        self.assertFalse(report['passed'])
+        self.assertEqual([row['passed'] for row in report['results']], [False, True])
+        self.assertEqual([row['request'] for row in report['results']], [1, 2])
+        for secret in ('query-secret', 'secret-token', 'expected-secret', 'secret-header-value', 'private-value'):
+            self.assertNotIn(secret, result.stdout + result.stderr)
+
+    def test_json_report_success(self):
+        result = self.run_cli([{'url': f'http://127.0.0.1:{self.server.server_port}',
+                                'expect_status': 401}], '--json')
+        self.assertEqual(result.returncode, 0)
+        self.assertTrue(json.loads(result.stdout)['passed'])
 
 
 if __name__ == '__main__':

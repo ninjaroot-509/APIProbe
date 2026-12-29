@@ -6,6 +6,7 @@ import tempfile
 import threading
 import time
 import unittest
+import xml.etree.ElementTree as ET
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import patch
 
@@ -389,6 +390,32 @@ class CLITest(unittest.TestCase):
                                     capture_output=True, text=True)
             self.assertEqual(result.returncode, 1)
             self.assertNotIn('private', result.stdout + result.stderr)
+
+    def test_junit_saved_report_offline(self):
+        from apiprobe.__main__ import main
+        report = {'passed': False, 'results': [
+            {'request': 1, 'id': 'private_label', 'passed': True, 'message': 'HTTP 200; expected 200', 'elapsed_ms': 0},
+            {'request': 2, 'id': 'other', 'passed': False, 'message': 'Request timed out', 'elapsed_ms': 1500}]}
+        with tempfile.NamedTemporaryFile(mode='w+', encoding='utf-8') as file:
+            json.dump(report, file); file.flush()
+            with patch('sys.argv', ['apiprobe', '--junit-from-json', file.name]), \
+                 patch('apiprobe.__main__.http.client.HTTPConnection') as connection, \
+                 patch('builtins.print') as output:
+                self.assertEqual(main(), 1); connection.assert_not_called()
+                xml = output.call_args.args[0]
+            root = ET.fromstring(xml)
+            self.assertEqual((root.attrib['tests'], root.attrib['failures']), ('2', '1'))
+            cases = root.findall('testcase')
+            self.assertEqual([case.attrib['name'] for case in cases], ['Request 1', 'Request 2'])
+            self.assertEqual(cases[1].attrib['time'], '1.5')
+            self.assertEqual(cases[1].find('failure').attrib['message'], 'Request timed out')
+            self.assertNotIn('private_label', xml)
+            report['results'][1]['message'] = '<secret>'
+            file.seek(0); file.truncate(); json.dump(report, file); file.flush()
+            result = subprocess.run(
+                [sys.executable, '-B', '-m', 'apiprobe', '--junit-from-json', file.name], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 2)
+            self.assertNotIn('secret', result.stdout + result.stderr)
 
 
 if __name__ == '__main__':

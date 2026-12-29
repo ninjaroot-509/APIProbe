@@ -198,6 +198,35 @@ class CLITest(unittest.TestCase):
         self.assertIn('Overall: PASS', result.stdout)
         self.assertEqual(self.run_cli([item], '--html', '--json').returncode, 2)
 
+    def test_saved_report_renders_offline_and_rejects_untrusted_fields(self):
+        from apiprobe.__main__ import main
+        report = {'passed': False, 'results': [{'request': 1, 'passed': False,
+                  'message': 'HTTP 503; expected 200', 'elapsed_ms': 1.2}]}
+        with tempfile.NamedTemporaryFile(mode='w+', encoding='utf-8') as file:
+            json.dump(report, file); file.flush()
+            with patch('sys.argv', ['apiprobe', '--html-from-json', file.name]), \
+                 patch('apiprobe.__main__.http.client.HTTPConnection') as connection, \
+                 patch('builtins.print') as output:
+                self.assertEqual(main(), 1)
+                connection.assert_not_called()
+                self.assertIn('HTTP 503; expected 200', str(output.call_args_list))
+            for change in ({'url': 'secret'}, {'message': '<script>alert(1)</script>'},
+                           {'elapsed_ms': -1}):
+                invalid = {'passed': False, 'results': [{**report['results'][0], **change}]}
+                file.seek(0); file.truncate(); json.dump(invalid, file); file.flush()
+                result = subprocess.run([sys.executable, '-B', '-m', 'apiprobe', '--html-from-json', file.name],
+                                        capture_output=True, text=True)
+                self.assertEqual(result.returncode, 2)
+                self.assertNotIn('secret', result.stdout + result.stderr)
+                self.assertNotIn('<script>', result.stdout + result.stderr)
+
+    def test_html_renderer_escapes_messages(self):
+        from apiprobe.__main__ import render_html
+        with patch('builtins.print') as output:
+            render_html({'passed': False, 'results': [{'request': 1, 'passed': False,
+                        'message': '<script>&', 'elapsed_ms': 0}]})
+        self.assertIn('&lt;script&gt;&amp;', str(output.call_args_list))
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -5,6 +5,8 @@ import http.client
 import ipaddress
 import json
 import os
+import math
+import re
 import socket
 import sys
 import time
@@ -93,19 +95,52 @@ def run_item(item):
         return False, 'Invalid request, connection error, or timeout'
 
 
+def render_html(report):
+    print('<!doctype html><html lang="en"><head><meta charset="utf-8">'
+          '<title>APIProbe report</title></head><body><h1>APIProbe report</h1>')
+    print(f'<p>Overall: {"PASS" if report["passed"] else "FAIL"}</p><ol>')
+    for result in report['results']:
+        status = 'PASS' if result['passed'] else 'FAIL'
+        print(f'<li>Request {result["request"]}: {status} - {html.escape(result["message"])} '
+              f'({result["elapsed_ms"]} ms)</li>')
+    print('</ol></body></html>')
+
+
+def validate_report(report):
+    messages = {'Invalid request', 'Request timed out', 'Invalid request, connection error, or timeout',
+                'Response header assertion failed', 'Response JSON assertion failed'}
+    if not isinstance(report, dict) or set(report) != {'passed', 'results'} or type(report['passed']) is not bool or not isinstance(report['results'], list) or not report['results']:
+        raise ValueError('Invalid report')
+    for index, row in enumerate(report['results'], 1):
+        if not isinstance(row, dict) or set(row) != {'request', 'passed', 'message', 'elapsed_ms'}:
+            raise ValueError('Invalid report')
+        message, elapsed = row['message'], row['elapsed_ms']
+        if (type(row['request']) is not int or row['request'] != index or type(row['passed']) is not bool
+                or not isinstance(message, str) or (message not in messages and not re.fullmatch(r'HTTP [1-9][0-9]{2}; expected [1-5][0-9]{2}', message))
+                or type(elapsed) not in (int, float) or not 0 <= elapsed or not math.isfinite(elapsed)):
+            raise ValueError('Invalid report')
+    if report['passed'] != all(row['passed'] for row in report['results']):
+        raise ValueError('Invalid report')
+
+
 def main():
     parser = argparse.ArgumentParser(description='Validate a local HTTP collection')
     output = parser.add_mutually_exclusive_group()
     output.add_argument('--json', action='store_true', help='Write a redacted JSON report to stdout')
     output.add_argument('--html', action='store_true', help='Write a redacted HTML report to stdout')
+    output.add_argument('--html-from-json', action='store_true', help='Render a saved JSON report without network access')
     parser.add_argument('collection', help='Path to a JSON collection')
     args = parser.parse_args()
     try:
         with open(args.collection, encoding='utf-8') as source:
             collection = json.load(source, object_pairs_hook=unique_object)
+        if args.html_from_json:
+            validate_report(collection)
+            render_html(collection)
+            return 0 if collection['passed'] else 1
         if not isinstance(collection, dict) or not isinstance(collection.get('requests'), list) or not collection['requests']:
             raise ValueError('Invalid collection')
-    except (OSError, ValueError, UnicodeError, RecursionError):
+    except (OSError, ValueError, UnicodeError, RecursionError, OverflowError):
         print('Could not read a valid collection', file=sys.stderr)
         return 2
     passed = True
@@ -125,14 +160,7 @@ def main():
     if args.json:
         print(json.dumps({'passed': passed, 'results': results}))
     elif args.html:
-        print('<!doctype html><html lang="en"><head><meta charset="utf-8">'
-              '<title>APIProbe report</title></head><body><h1>APIProbe report</h1>')
-        print(f'<p>Overall: {"PASS" if passed else "FAIL"}</p><ol>')
-        for result in results:
-            status = 'PASS' if result['passed'] else 'FAIL'
-            print(f'<li>Request {result["request"]}: {status} - {html.escape(result["message"])} '
-                  f'({result["elapsed_ms"]} ms)</li>')
-        print('</ol></body></html>')
+        render_html({'passed': passed, 'results': results})
     return 0 if passed else 1
 
 

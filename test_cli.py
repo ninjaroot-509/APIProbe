@@ -311,6 +311,26 @@ class CLITest(unittest.TestCase):
                                     capture_output=True, text=True)
             self.assertEqual(result.returncode, 2)
 
+    def test_elapsed_budget_deterministic_and_report_formats(self):
+        from apiprobe.__main__ import main
+        with tempfile.NamedTemporaryFile(mode='w+', encoding='utf-8') as file:
+            json.dump({'requests': [{'url': 'http://127.0.0.1/', 'max_elapsed_ms': 50}]}, file); file.flush()
+            for option, elapsed, expected in [('--json', 0.05, 0), ('--json', 0.051, 1), ('--html', 0.051, 1)]:
+                with patch('sys.argv', ['apiprobe', option, file.name]), \
+                     patch('apiprobe.__main__.time.monotonic', side_effect=[0, elapsed]), \
+                     patch('apiprobe.__main__.run_item', return_value=(True, 'HTTP 200; expected 200')), \
+                     patch('builtins.print') as output:
+                    self.assertEqual(main(), expected)
+                    text = ' '.join(str(call) for call in output.call_args_list)
+                    if expected: self.assertIn('Elapsed time budget exceeded', text)
+            for budget in (-1, None, True, '50'):
+                file.seek(0); file.truncate(); json.dump({'requests': [{'url': 'http://127.0.0.1/', 'max_elapsed_ms': budget}]}, file); file.flush()
+                with patch('sys.argv', ['apiprobe', '--json', file.name]), \
+                     patch('apiprobe.__main__.time.monotonic', side_effect=[0, 0]), \
+                     patch('apiprobe.__main__.run_item') as request, patch('builtins.print'):
+                    self.assertEqual(main(), 1)
+                    request.assert_not_called()
+
 
 if __name__ == '__main__':
     unittest.main()

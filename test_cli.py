@@ -331,6 +331,27 @@ class CLITest(unittest.TestCase):
                     self.assertEqual(main(), 1)
                     request.assert_not_called()
 
+    def test_offline_html_duration_summary_and_missing_duration(self):
+        def report(durations):
+            return {'passed': True, 'results': [
+                {'request': i, 'passed': True, 'message': 'HTTP 200; expected 200', 'elapsed_ms': duration}
+                for i, duration in enumerate(durations, 1)]}
+        with tempfile.NamedTemporaryFile(mode='w+', encoding='utf-8') as file:
+            for durations, summary in [([0], 'median 0 ms; maximum 0 ms'),
+                                       ([0, 4], 'median 2.0 ms; maximum 4 ms'),
+                                       ([9, 0, 3], 'median 3 ms; maximum 9 ms')]:
+                file.seek(0); file.truncate(); json.dump(report(durations), file); file.flush()
+                result = subprocess.run([sys.executable, '-B', '-m', 'apiprobe', '--html-from-json', file.name],
+                                        capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0)
+                self.assertIn(summary, result.stdout)
+            missing = report([0]); del missing['results'][0]['elapsed_ms']
+            file.seek(0); file.truncate(); json.dump(missing, file); file.flush()
+            result = subprocess.run([sys.executable, '-B', '-m', 'apiprobe', '--html-from-json', file.name],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 2)
+            self.assertEqual(result.stdout, '')
+
 
 if __name__ == '__main__':
     unittest.main()

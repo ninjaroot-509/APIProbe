@@ -8,6 +8,7 @@ import os
 import math
 import re
 import socket
+import statistics
 import sys
 import time
 from urllib.parse import urlsplit
@@ -98,7 +99,9 @@ def run_item(item):
 def render_html(report):
     print('<!doctype html><html lang="en"><head><meta charset="utf-8">'
           '<title>APIProbe report</title></head><body><h1>APIProbe report</h1>')
-    print(f'<p>Overall: {"PASS" if report["passed"] else "FAIL"}</p><ol>')
+    durations = [row['elapsed_ms'] for row in report['results']]
+    print(f'<p>Overall: {"PASS" if report["passed"] else "FAIL"}</p>')
+    print(f'<p>Elapsed time: median {statistics.median(durations)} ms; maximum {max(durations)} ms</p><ol>')
     for result in report['results']:
         status = 'PASS' if result['passed'] else 'FAIL'
         print(f'<li>Request {result["request"]}: {status} - {html.escape(result["message"])} '

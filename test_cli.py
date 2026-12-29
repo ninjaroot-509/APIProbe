@@ -434,6 +434,33 @@ class CLITest(unittest.TestCase):
                  patch('apiprobe.__main__.http.client.HTTPConnection') as connection, patch('builtins.print'):
                 self.assertEqual(main(), 0); connection.assert_not_called()
 
+    def test_identified_history_offline_and_bounded(self):
+        from apiprobe.__main__ import main
+        def report(rows):
+            return {'passed': all(state for _, state in rows), 'results': [
+                {'request': i, 'id': name, 'passed': state, 'message': 'HTTP 200; expected 200', 'elapsed_ms': 1}
+                for i, (name, state) in enumerate(rows, 1)]}
+        with tempfile.NamedTemporaryFile(mode='w+', encoding='utf-8') as first, \
+             tempfile.NamedTemporaryFile(mode='w+', encoding='utf-8') as second:
+            json.dump(report([('alpha', True), ('beta', False)]), first); first.flush()
+            json.dump(report([('alpha', False)]), second); second.flush()
+            with patch('sys.argv', ['apiprobe', '--history', first.name, second.name]), \
+                 patch('apiprobe.__main__.http.client.HTTPConnection') as connection, \
+                 patch('builtins.print') as output:
+                self.assertEqual(main(), 0); connection.assert_not_called()
+                self.assertEqual([call.args[0] for call in output.call_args_list], [
+                    'alpha: passed=1 failed=1 missing=0 success_rate=50.00%',
+                    'beta: passed=0 failed=1 missing=1 success_rate=0.00%'])
+            second.seek(0); second.truncate(); second.write('x' * (1024 * 1024 + 1)); second.flush()
+            result = subprocess.run([sys.executable, '-B', '-m', 'apiprobe', '--history', first.name, second.name],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 2); self.assertEqual(result.stdout, '')
+            second.seek(0); second.truncate(); legacy = report([('alpha', True)])
+            del legacy['results'][0]['id']; json.dump(legacy, second); second.flush()
+            result = subprocess.run([sys.executable, '-B', '-m', 'apiprobe', '--history', first.name, second.name],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 2); self.assertEqual(result.stdout, '')
+
 
 if __name__ == '__main__':
     unittest.main()

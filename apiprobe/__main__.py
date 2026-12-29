@@ -195,6 +195,7 @@ def valid_budget(value):
 def main():
     parser = argparse.ArgumentParser(description='Validate a local HTTP collection')
     output = parser.add_mutually_exclusive_group()
+    output.add_argument('--history', nargs='+', metavar='REPORT', help='Summarize saved reports offline (maximum 100)')
     output.add_argument('--validate', action='store_true', help='Validate collection offline without reading credentials')
     output.add_argument('--check-env', action='store_true', help='Validate offline and check required token variables')
     output.add_argument('--json', action='store_true', help='Write a redacted JSON report to stdout')
@@ -203,9 +204,36 @@ def main():
     output.add_argument('--junit-from-json', action='store_true', help='Render a saved JSON report as JUnit XML offline')
     output.add_argument('--compare-reports', action='store_true', help='Compare two saved JSON reports offline')
     parser.add_argument('--latency-increase-ms', type=float, help='Flag increases greater than this many milliseconds')
-    parser.add_argument('collection', help='Path to a JSON collection or saved report')
+    parser.add_argument('collection', nargs='?', help='Path to a JSON collection or saved report')
     parser.add_argument('current_report', nargs='?', help='Current report for comparison')
     args = parser.parse_args()
+    if args.history:
+        if args.collection or args.current_report or args.latency_increase_ms is not None or len(args.history) > 100:
+            parser.error('--history accepts at most 100 report paths')
+        try:
+            history = {}
+            for path in args.history:
+                with open(path, 'rb') as source:
+                    content = source.read(MAX_BODY_BYTES + 1)
+                if len(content) > MAX_BODY_BYTES:
+                    raise ValueError('Report too large')
+                report = json.loads(content, object_pairs_hook=unique_object)
+                validate_report(report)
+                if 'id' not in report['results'][0]:
+                    raise ValueError('Report lacks identifiers')
+                for row in report['results']:
+                    counts = history.setdefault(row['id'], [0, 0])
+                    counts[0 if row['passed'] else 1] += 1
+            for identifier, (passed, failed) in sorted(history.items()):
+                missing = len(args.history) - passed - failed
+                rate = 100 * passed / (passed + failed)
+                print(f'{identifier}: passed={passed} failed={failed} missing={missing} success_rate={rate:.2f}%')
+            return 0
+        except (OSError, ValueError, UnicodeError, RecursionError, OverflowError):
+            print('Could not read valid identified reports', file=sys.stderr)
+            return 2
+    if not args.collection:
+        parser.error('a collection or report path is required')
     if args.latency_increase_ms is not None and (not args.compare_reports or not math.isfinite(args.latency_increase_ms) or args.latency_increase_ms < 0):
         parser.error('--latency-increase-ms requires --compare-reports and a finite non-negative value')
     if bool(args.current_report) != args.compare_reports:

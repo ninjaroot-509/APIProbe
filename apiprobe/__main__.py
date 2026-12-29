@@ -129,11 +129,26 @@ def main():
     output.add_argument('--json', action='store_true', help='Write a redacted JSON report to stdout')
     output.add_argument('--html', action='store_true', help='Write a redacted HTML report to stdout')
     output.add_argument('--html-from-json', action='store_true', help='Render a saved JSON report without network access')
-    parser.add_argument('collection', help='Path to a JSON collection')
+    output.add_argument('--compare-reports', action='store_true', help='Compare two saved JSON reports offline')
+    parser.add_argument('collection', help='Path to a JSON collection or saved report')
+    parser.add_argument('current_report', nargs='?', help='Current report for comparison')
     args = parser.parse_args()
+    if bool(args.current_report) != args.compare_reports:
+        parser.error('--compare-reports requires exactly two report paths')
     try:
         with open(args.collection, encoding='utf-8') as source:
             collection = json.load(source, object_pairs_hook=unique_object)
+        if args.compare_reports:
+            validate_report(collection)
+            with open(args.current_report, encoding='utf-8') as source:
+                current = json.load(source, object_pairs_hook=unique_object)
+            validate_report(current)
+            if len(collection['results']) != len(current['results']):
+                raise ValueError('Incompatible reports')
+            regressions = [old['request'] for old, new in zip(collection['results'], current['results'])
+                           if old['passed'] and not new['passed']]
+            print('Regressions: ' + (', '.join(map(str, regressions)) if regressions else 'none'))
+            return 1 if regressions else 0
         if args.html_from_json:
             validate_report(collection)
             render_html(collection)

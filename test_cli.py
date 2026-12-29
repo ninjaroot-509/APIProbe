@@ -227,6 +227,31 @@ class CLITest(unittest.TestCase):
                         'message': '<script>&', 'elapsed_ms': 0}]})
         self.assertIn('&lt;script&gt;&amp;', str(output.call_args_list))
 
+    def test_compare_saved_reports_offline(self):
+        from apiprobe.__main__ import main
+        def report(states):
+            return {'passed': all(states), 'results': [
+                {'request': i, 'passed': state, 'message': 'HTTP 200; expected 200', 'elapsed_ms': 1}
+                for i, state in enumerate(states, 1)]}
+        with tempfile.NamedTemporaryFile(mode='w+', encoding='utf-8') as before, \
+             tempfile.NamedTemporaryFile(mode='w+', encoding='utf-8') as after:
+            json.dump(report([True, False, True]), before); before.flush()
+            for states, code, expected in [([False, True, True], 1, 'Regressions: 1'),
+                                            ([True, True, True], 0, 'Regressions: none')]:
+                after.seek(0); after.truncate(); json.dump(report(states), after); after.flush()
+                with patch('sys.argv', ['apiprobe', '--compare-reports', before.name, after.name]), \
+                     patch('apiprobe.__main__.http.client.HTTPConnection') as connection, \
+                     patch('builtins.print') as output:
+                    self.assertEqual(main(), code)
+                    connection.assert_not_called()
+                    output.assert_called_once_with(expected)
+            after.seek(0); after.truncate(); json.dump(report([True]), after); after.flush()
+            result = subprocess.run([sys.executable, '-B', '-m', 'apiprobe', '--compare-reports',
+                                     before.name, after.name], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 2)
+            self.assertEqual(result.stdout, '')
+            self.assertEqual(self.run_cli([{'url': 'http://127.0.0.1/'}], '--compare-reports').returncode, 2)
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -129,14 +129,19 @@ def run_item(item, validate_only=False, check_env=False):
         return False, 'Invalid request, connection error, or timeout'
 
 
+def duration_summary(values):
+    durations = sorted(values)
+    middle = len(durations) // 2
+    median = durations[middle] if len(durations) % 2 else durations[middle - 1] / 2 + durations[middle] / 2
+    return median, durations[-1]
+
+
 def render_html(report):
     print('<!doctype html><html lang="en"><head><meta charset="utf-8">'
           '<title>APIProbe report</title></head><body><h1>APIProbe report</h1>')
-    durations = sorted(row['elapsed_ms'] for row in report['results'])
-    middle = len(durations) // 2
-    median = durations[middle] if len(durations) % 2 else durations[middle - 1] / 2 + durations[middle] / 2
+    median, maximum = duration_summary(row['elapsed_ms'] for row in report['results'])
     print(f'<p>Overall: {"PASS" if report["passed"] else "FAIL"}</p>')
-    print(f'<p>Elapsed time: median {median} ms; maximum {max(durations)} ms</p><ol>')
+    print(f'<p>Elapsed time: median {median} ms; maximum {maximum} ms</p><ol>')
     for result in report['results']:
         status = 'PASS' if result['passed'] else 'FAIL'
         print(f'<li>Request {result["request"]}: {status} - {html.escape(result["message"])} '
@@ -222,12 +227,15 @@ def main():
                 if 'id' not in report['results'][0]:
                     raise ValueError('Report lacks identifiers')
                 for row in report['results']:
-                    counts = history.setdefault(row['id'], [0, 0])
+                    counts = history.setdefault(row['id'], [0, 0, []])
                     counts[0 if row['passed'] else 1] += 1
-            for identifier, (passed, failed) in sorted(history.items()):
+                    counts[2].append(row['elapsed_ms'])
+            for identifier, (passed, failed, durations) in sorted(history.items()):
                 missing = len(args.history) - passed - failed
                 rate = 100 * passed / (passed + failed)
-                print(f'{identifier}: passed={passed} failed={failed} missing={missing} success_rate={rate:.2f}%')
+                median, maximum = duration_summary(durations)
+                print(f'{identifier}: passed={passed} failed={failed} missing={missing} success_rate={rate:.2f}% '
+                      f'durations={len(durations)} median_ms={median} maximum_ms={maximum}')
             return 0
         except (OSError, ValueError, UnicodeError, RecursionError, OverflowError):
             print('Could not read valid identified reports', file=sys.stderr)

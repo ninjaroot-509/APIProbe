@@ -43,3 +43,5 @@ Utilisez `python -m apiprobe --json collection.json` pour obtenir sur la sortie 
 `python -m apiprobe --html collection.json > rapport.html` produit un rapport HTML autonome avec les mêmes informations expurgées. Les options `--html` et `--json` sont exclusives.
 
 Les rapports incluent la durée écoulée en millisecondes pour chaque requête (`elapsed_ms` en JSON), mesurée avec une horloge monotone. Elle comprend la validation locale et, si demandée, la lecture du corps : ce n'est pas uniquement la latence réseau.
+
+Pour convertir un rapport JSON enregistré sans relancer les requêtes : `python -m apiprobe --html-from-json rapport.json > rapport.html`. Le format et les champs expurgés sont validés ; le code de sortie reflète le résultat du rapport.

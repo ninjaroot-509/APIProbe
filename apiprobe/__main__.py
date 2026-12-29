@@ -112,7 +112,8 @@ def valid_id(value):
 
 def validate_report(report):
     messages = {'Invalid request', 'Request timed out', 'Invalid request, connection error, or timeout',
-                'Response header assertion failed', 'Response JSON assertion failed'}
+                'Response header assertion failed', 'Response JSON assertion failed',
+                'Elapsed time budget exceeded'}
     if not isinstance(report, dict) or set(report) != {'passed', 'results'} or type(report['passed']) is not bool or not isinstance(report['results'], list) or not report['results']:
         raise ValueError('Invalid report')
     ids = set()
@@ -132,6 +133,13 @@ def validate_report(report):
             raise ValueError('Invalid report')
     if report['passed'] != all(row['passed'] for row in report['results']):
         raise ValueError('Invalid report')
+
+
+def valid_budget(value):
+    try:
+        return type(value) in (int, float) and value >= 0 and math.isfinite(value)
+    except OverflowError:
+        return False
 
 
 def main():
@@ -195,11 +203,16 @@ def main():
     results = []
     for index, item in enumerate(collection['requests'], 1):
         start = time.monotonic()
+        budget = item.get('max_elapsed_ms') if isinstance(item, dict) else None
         if not isinstance(item, dict):
+            ok, message = False, 'Invalid request'
+        elif 'max_elapsed_ms' in item and not valid_budget(budget):
             ok, message = False, 'Invalid request'
         else:
             ok, message = run_item(item)
         elapsed_ms = round((time.monotonic() - start) * 1000, 3)
+        if ok and budget is not None and elapsed_ms > budget:
+            ok, message = False, 'Elapsed time budget exceeded'
         if args.json or args.html:
             row = {'request': index, 'passed': ok, 'message': message, 'elapsed_ms': elapsed_ms}
             if isinstance(item, dict) and 'id' in item:

@@ -449,14 +449,34 @@ class CLITest(unittest.TestCase):
                  patch('builtins.print') as output:
                 self.assertEqual(main(), 0); connection.assert_not_called()
                 self.assertEqual([call.args[0] for call in output.call_args_list], [
-                    'alpha: passed=1 failed=1 missing=0 success_rate=50.00%',
-                    'beta: passed=0 failed=1 missing=1 success_rate=0.00%'])
+                    'alpha: passed=1 failed=1 missing=0 success_rate=50.00% durations=2 median_ms=1.0 maximum_ms=1',
+                    'beta: passed=0 failed=1 missing=1 success_rate=0.00% durations=1 median_ms=1 maximum_ms=1'])
             second.seek(0); second.truncate(); second.write('x' * (1024 * 1024 + 1)); second.flush()
             result = subprocess.run([sys.executable, '-B', '-m', 'apiprobe', '--history', first.name, second.name],
                                     capture_output=True, text=True)
             self.assertEqual(result.returncode, 2); self.assertEqual(result.stdout, '')
             second.seek(0); second.truncate(); legacy = report([('alpha', True)])
             del legacy['results'][0]['id']; json.dump(legacy, second); second.flush()
+            result = subprocess.run([sys.executable, '-B', '-m', 'apiprobe', '--history', first.name, second.name],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 2); self.assertEqual(result.stdout, '')
+
+    def test_history_duration_stats_reordered_and_missing(self):
+        def report(rows):
+            return {'passed': all(state for _, state, _ in rows), 'results': [
+                {'request': i, 'id': name, 'passed': state, 'message': 'HTTP 200; expected 200', 'elapsed_ms': duration}
+                for i, (name, state, duration) in enumerate(rows, 1)]}
+        with tempfile.NamedTemporaryFile(mode='w+', encoding='utf-8') as first, \
+             tempfile.NamedTemporaryFile(mode='w+', encoding='utf-8') as second:
+            json.dump(report([('alpha', True, 0), ('beta', True, 4)]), first); first.flush()
+            json.dump(report([('beta', False, 10), ('alpha', False, 8)]), second); second.flush()
+            result = subprocess.run([sys.executable, '-B', '-m', 'apiprobe', '--history', first.name, second.name],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0)
+            self.assertIn('alpha: passed=1 failed=1 missing=0 success_rate=50.00% durations=2 median_ms=4.0 maximum_ms=8', result.stdout)
+            self.assertIn('beta: passed=1 failed=1 missing=0 success_rate=50.00% durations=2 median_ms=7.0 maximum_ms=10', result.stdout)
+            missing = report([('alpha', True, 0)]); del missing['results'][0]['elapsed_ms']
+            second.seek(0); second.truncate(); json.dump(missing, second); second.flush()
             result = subprocess.run([sys.executable, '-B', '-m', 'apiprobe', '--history', first.name, second.name],
                                     capture_output=True, text=True)
             self.assertEqual(result.returncode, 2); self.assertEqual(result.stdout, '')

@@ -76,7 +76,7 @@ def run_item(item):
                 if len(body) > MAX_BODY_BYTES:
                     return False, 'Response JSON assertion failed'
                 try:
-                    body_matches = canonical_json(json.loads(body)) == expected_json
+                    body_matches = canonical_json(json.loads(body, object_pairs_hook=unique_object)) == expected_json
                 except (ValueError, UnicodeError, RecursionError):
                     body_matches = False
         finally:

@@ -10,6 +10,7 @@ import re
 import socket
 import sys
 import time
+import xml.etree.ElementTree as ET
 from urllib.parse import urlsplit
 
 MAX_BODY_BYTES = 1024 * 1024
@@ -142,6 +143,18 @@ def render_html(report):
     print('</ol></body></html>')
 
 
+def render_junit(report):
+    rows = report['results']
+    suite = ET.Element('testsuite', name='APIProbe', tests=str(len(rows)),
+                       failures=str(sum(not row['passed'] for row in rows)))
+    for row in rows:
+        case = ET.SubElement(suite, 'testcase', name=f"Request {row['request']}",
+                             time=str(row['elapsed_ms'] / 1000))
+        if not row['passed']:
+            ET.SubElement(case, 'failure', message=row['message'])
+    print(ET.tostring(suite, encoding='unicode', xml_declaration=True))
+
+
 def valid_id(value):
     return isinstance(value, str) and re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,63}", value) is not None
 
@@ -185,6 +198,7 @@ def main():
     output.add_argument('--json', action='store_true', help='Write a redacted JSON report to stdout')
     output.add_argument('--html', action='store_true', help='Write a redacted HTML report to stdout')
     output.add_argument('--html-from-json', action='store_true', help='Render a saved JSON report without network access')
+    output.add_argument('--junit-from-json', action='store_true', help='Render a saved JSON report as JUnit XML offline')
     output.add_argument('--compare-reports', action='store_true', help='Compare two saved JSON reports offline')
     parser.add_argument('--latency-increase-ms', type=float, help='Flag increases greater than this many milliseconds')
     parser.add_argument('collection', help='Path to a JSON collection or saved report')
@@ -224,9 +238,12 @@ def main():
             if args.latency_increase_ms is not None:
                 print('Latency increases: ' + (', '.join(map(str, latency)) if latency else 'none'))
             return 1 if regressions or latency else 0
-        if args.html_from_json:
+        if args.html_from_json or args.junit_from_json:
             validate_report(collection)
-            render_html(collection)
+            if args.html_from_json:
+                render_html(collection)
+            else:
+                render_junit(collection)
             return 0 if collection['passed'] else 1
         if not isinstance(collection, dict) or not isinstance(collection.get('requests'), list) or not collection['requests']:
             raise ValueError('Invalid collection')

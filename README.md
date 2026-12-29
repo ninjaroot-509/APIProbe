@@ -45,3 +45,5 @@ Utilisez `python -m apiprobe --json collection.json` pour obtenir sur la sortie 
 Les rapports incluent la durée écoulée en millisecondes pour chaque requête (`elapsed_ms` en JSON), mesurée avec une horloge monotone. Elle comprend la validation locale et, si demandée, la lecture du corps : ce n'est pas uniquement la latence réseau.
 
 Pour convertir un rapport JSON enregistré sans relancer les requêtes : `python -m apiprobe --html-from-json rapport.json > rapport.html`. Le format et les champs expurgés sont validés ; le code de sortie reflète le résultat du rapport.
+
+Pour rechercher hors ligne les passages de succès à échec : `python -m apiprobe --compare-reports avant.json apres.json`. La comparaison utilise les numéros de requêtes : les deux rapports doivent provenir de la même collection dans le même ordre, car ils ne contiennent pas d'identifiant de requête. Les nombres de résultats différents sont refusés. Le code de sortie est 1 en cas de régression, 0 sinon et 2 pour des rapports invalides ou incompatibles.

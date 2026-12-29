@@ -28,6 +28,28 @@ def canonical_json(value):
     return json.dumps(value, sort_keys=True, separators=(',', ':'), allow_nan=False)
 
 
+def pointer_tokens(pointer):
+    if not isinstance(pointer, str) or (pointer and not pointer.startswith('/')):
+        raise ValueError('Invalid JSON pointer')
+    if not pointer:
+        return []
+    tokens = pointer[1:].split('/')
+    if any(re.search(r'~(?![01])', token) for token in tokens):
+        raise ValueError('Invalid JSON pointer')
+    return [token.replace('~1', '/').replace('~0', '~') for token in tokens]
+
+
+def resolve_pointer(value, tokens):
+    for token in tokens:
+        if isinstance(value, dict):
+            value = value[token]
+        elif isinstance(value, list) and re.fullmatch(r'0|[1-9][0-9]*', token):
+            value = value[int(token)]
+        else:
+            raise ValueError('Missing JSON pointer')
+    return value
+
+
 def run_item(item):
     try:
         raw_url = item['url']
@@ -53,6 +75,10 @@ def run_item(item):
         ):
             raise ValueError('Invalid expected headers')
         expected_json = canonical_json(item['expect_json']) if 'expect_json' in item else None
+        pointers = item.get('expect_json_pointers', {})
+        if not isinstance(pointers, dict):
+            raise ValueError('Invalid JSON pointers')
+        expected_pointers = [(pointer_tokens(key), canonical_json(value)) for key, value in pointers.items()]
         headers = {}
         if 'bearer_token_env' in item:
             token_env = item['bearer_token_env']
@@ -73,13 +99,16 @@ def run_item(item):
             headers_match = all(value in response.headers.get_all(name, [])
                                 for name, value in expected_headers.items())
             body_matches = True
-            if expected_json is not None:
+            if expected_json is not None or expected_pointers:
                 body = response.read(MAX_BODY_BYTES + 1)
                 if len(body) > MAX_BODY_BYTES:
                     return False, 'Response JSON assertion failed'
                 try:
-                    body_matches = canonical_json(json.loads(body, object_pairs_hook=unique_object)) == expected_json
-                except (ValueError, UnicodeError, RecursionError):
+                    decoded = json.loads(body, object_pairs_hook=unique_object)
+                    body_matches = ((expected_json is None or canonical_json(decoded) == expected_json)
+                                    and all(canonical_json(resolve_pointer(decoded, tokens)) == expected
+                                            for tokens, expected in expected_pointers))
+                except (ValueError, UnicodeError, RecursionError, KeyError, IndexError, OverflowError):
                     body_matches = False
         finally:
             connection.close()

@@ -55,3 +55,5 @@ Ajoutez `--latency-increase-ms 50` à `--compare-reports` pour signaler les requ
 Chaque requête peut définir `max_elapsed_ms` comme nombre fini positif ou nul. Si la durée mesurée, arrondie à 0,001 ms, dépasse ce budget, la requête échoue avec un diagnostic expurgé. Le budget est vérifié après la requête et ne l'interrompt pas ; `timeout` reste la limite d'attente réseau. La durée inclut la validation locale et, le cas échéant, la lecture du corps.
 
 Les rapports HTML affichent la médiane et le maximum des durées des requêtes, en millisecondes. La conversion hors ligne refuse les rapports dont une durée est absente ou invalide ; zéro est une durée valide. Le rapport JSON conserve son format existant.
+
+Une assertion partielle peut utiliser `"expect_json_pointers": {"/items/0/name": "ok"}` : chaque clé est un JSON Pointer et chaque valeur est comparée avec les mêmes règles de types que `expect_json`. `~1` représente `/` et `~0` représente `~` dans une clé ; le pointeur vide désigne le corps entier. Un chemin absent ou une valeur différente échoue sans afficher chemin ni valeur. La limite de corps et le refus des clés JSON dupliquées restent applicables.

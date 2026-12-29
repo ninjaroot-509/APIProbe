@@ -141,9 +141,12 @@ def main():
     output.add_argument('--html', action='store_true', help='Write a redacted HTML report to stdout')
     output.add_argument('--html-from-json', action='store_true', help='Render a saved JSON report without network access')
     output.add_argument('--compare-reports', action='store_true', help='Compare two saved JSON reports offline')
+    parser.add_argument('--latency-increase-ms', type=float, help='Flag increases greater than this many milliseconds')
     parser.add_argument('collection', help='Path to a JSON collection or saved report')
     parser.add_argument('current_report', nargs='?', help='Current report for comparison')
     args = parser.parse_args()
+    if args.latency_increase_ms is not None and (not args.compare_reports or not math.isfinite(args.latency_increase_ms) or args.latency_increase_ms < 0):
+        parser.error('--latency-increase-ms requires --compare-reports and a finite non-negative value')
     if bool(args.current_report) != args.compare_reports:
         parser.error('--compare-reports requires exactly two report paths')
     try:
@@ -167,9 +170,15 @@ def main():
                 pairs = ((old_by_id[row['id']], row) for row in new_rows)
             else:
                 pairs = zip(old_rows, new_rows)
+            pairs = list(pairs)
             regressions = [new['request'] for old, new in pairs if old['passed'] and not new['passed']]
+            latency = [new['request'] for old, new in pairs
+                       if args.latency_increase_ms is not None
+                       and new['elapsed_ms'] - old['elapsed_ms'] > args.latency_increase_ms]
             print('Regressions: ' + (', '.join(map(str, regressions)) if regressions else 'none'))
-            return 1 if regressions else 0
+            if args.latency_increase_ms is not None:
+                print('Latency increases: ' + (', '.join(map(str, latency)) if latency else 'none'))
+            return 1 if regressions or latency else 0
         if args.html_from_json:
             validate_report(collection)
             render_html(collection)

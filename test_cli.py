@@ -417,6 +417,23 @@ class CLITest(unittest.TestCase):
             self.assertEqual(result.returncode, 2)
             self.assertNotIn('secret', result.stdout + result.stderr)
 
+    def test_check_env_is_offline_and_redacted(self):
+        from apiprobe.__main__ import main
+        name, secret = 'SYNTHETIC_PRIVATE_TOKEN_NAME', 'synthetic-private-value'
+        with tempfile.NamedTemporaryFile(mode='w+', encoding='utf-8') as file:
+            json.dump({'requests': [{'url': 'http://127.0.0.1/', 'bearer_token_env': name}]}, file); file.flush()
+            for environment, expected in [({}, 1), ({name: ''}, 1), ({name: secret}, 0)]:
+                with patch.dict(os.environ, environment, clear=True), \
+                     patch('sys.argv', ['apiprobe', '--check-env', file.name]), \
+                     patch('apiprobe.__main__.http.client.HTTPConnection') as connection, \
+                     patch('builtins.print') as output:
+                    self.assertEqual(main(), expected); connection.assert_not_called()
+                    rendered = str(output.call_args_list)
+                    self.assertNotIn(name, rendered); self.assertNotIn(secret, rendered)
+            with patch.dict(os.environ, {}, clear=True), patch('sys.argv', ['apiprobe', '--validate', file.name]), \
+                 patch('apiprobe.__main__.http.client.HTTPConnection') as connection, patch('builtins.print'):
+                self.assertEqual(main(), 0); connection.assert_not_called()
+
 
 if __name__ == '__main__':
     unittest.main()

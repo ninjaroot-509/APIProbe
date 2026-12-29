@@ -339,7 +339,8 @@ class CLITest(unittest.TestCase):
         with tempfile.NamedTemporaryFile(mode='w+', encoding='utf-8') as file:
             for durations, summary in [([0], 'median 0 ms; maximum 0 ms'),
                                        ([0, 4], 'median 2.0 ms; maximum 4 ms'),
-                                       ([9, 0, 3], 'median 3 ms; maximum 9 ms')]:
+                                       ([9, 0, 3], 'median 3 ms; maximum 9 ms'),
+                                       ([1e308, 1e308], 'median 1e+308 ms; maximum 1e+308 ms')]:
                 file.seek(0); file.truncate(); json.dump(report(durations), file); file.flush()
                 result = subprocess.run([sys.executable, '-B', '-m', 'apiprobe', '--html-from-json', file.name],
                                         capture_output=True, text=True)

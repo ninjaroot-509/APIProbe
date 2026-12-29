@@ -53,3 +53,5 @@ Les collections peuvent attribuer à chaque requête un `id` logique unique, par
 Ajoutez `--latency-increase-ms 50` à `--compare-reports` pour signaler les requêtes dont la durée a augmenté de plus de 50 ms ; une hausse exactement égale au seuil ne déclenche pas d'alerte. Le seuil doit être fini et positif ou nul. Une régression de statut ou de durée donne le code 1. Les durées absentes ou invalides rendent le rapport invalide (code 2). La durée mesurée inclut la validation locale et la lecture du corps, pas seulement la latence réseau.
 
 Chaque requête peut définir `max_elapsed_ms` comme nombre fini positif ou nul. Si la durée mesurée, arrondie à 0,001 ms, dépasse ce budget, la requête échoue avec un diagnostic expurgé. Le budget est vérifié après la requête et ne l'interrompt pas ; `timeout` reste la limite d'attente réseau. La durée inclut la validation locale et, le cas échéant, la lecture du corps.
+
+Les rapports HTML affichent la médiane et le maximum des durées des requêtes, en millisecondes. La conversion hors ligne refuse les rapports dont une durée est absente ou invalide ; zéro est une durée valide. Le rapport JSON conserve son format existant.

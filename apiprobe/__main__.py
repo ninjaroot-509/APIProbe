@@ -98,7 +98,11 @@ def run_item(item):
 def render_html(report):
     print('<!doctype html><html lang="en"><head><meta charset="utf-8">'
           '<title>APIProbe report</title></head><body><h1>APIProbe report</h1>')
-    print(f'<p>Overall: {"PASS" if report["passed"] else "FAIL"}</p><ol>')
+    durations = sorted(row['elapsed_ms'] for row in report['results'])
+    middle = len(durations) // 2
+    median = durations[middle] if len(durations) % 2 else durations[middle - 1] / 2 + durations[middle] / 2
+    print(f'<p>Overall: {"PASS" if report["passed"] else "FAIL"}</p>')
+    print(f'<p>Elapsed time: median {median} ms; maximum {max(durations)} ms</p><ol>')
     for result in report['results']:
         status = 'PASS' if result['passed'] else 'FAIL'
         print(f'<li>Request {result["request"]}: {status} - {html.escape(result["message"])} '

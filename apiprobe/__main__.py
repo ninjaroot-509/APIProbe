@@ -106,14 +106,25 @@ def render_html(report):
     print('</ol></body></html>')
 
 
+def valid_id(value):
+    return isinstance(value, str) and re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,63}", value) is not None
+
+
 def validate_report(report):
     messages = {'Invalid request', 'Request timed out', 'Invalid request, connection error, or timeout',
                 'Response header assertion failed', 'Response JSON assertion failed'}
     if not isinstance(report, dict) or set(report) != {'passed', 'results'} or type(report['passed']) is not bool or not isinstance(report['results'], list) or not report['results']:
         raise ValueError('Invalid report')
+    ids = set()
+    identified = 'id' in report['results'][0] if isinstance(report['results'][0], dict) else False
     for index, row in enumerate(report['results'], 1):
-        if not isinstance(row, dict) or set(row) != {'request', 'passed', 'message', 'elapsed_ms'}:
+        fields = {'request', 'passed', 'message', 'elapsed_ms'} | ({'id'} if identified else set())
+        if not isinstance(row, dict) or set(row) != fields:
             raise ValueError('Invalid report')
+        if identified:
+            if not valid_id(row['id']) or row['id'] in ids:
+                raise ValueError('Invalid report identifiers')
+            ids.add(row['id'])
         message, elapsed = row['message'], row['elapsed_ms']
         if (type(row['request']) is not int or row['request'] != index or type(row['passed']) is not bool
                 or not isinstance(message, str) or (message not in messages and not re.fullmatch(r'HTTP [1-9][0-9]{2}; expected [1-5][0-9]{2}', message))
@@ -145,8 +156,18 @@ def main():
             validate_report(current)
             if len(collection['results']) != len(current['results']):
                 raise ValueError('Incompatible reports')
-            regressions = [old['request'] for old, new in zip(collection['results'], current['results'])
-                           if old['passed'] and not new['passed']]
+            old_rows, new_rows = collection['results'], current['results']
+            old_identified, new_identified = 'id' in old_rows[0], 'id' in new_rows[0]
+            if old_identified != new_identified:
+                raise ValueError('Incompatible reports')
+            if old_identified:
+                old_by_id = {row['id']: row for row in old_rows}
+                if set(old_by_id) != {row['id'] for row in new_rows}:
+                    raise ValueError('Incompatible reports')
+                pairs = ((old_by_id[row['id']], row) for row in new_rows)
+            else:
+                pairs = zip(old_rows, new_rows)
+            regressions = [new['request'] for old, new in pairs if old['passed'] and not new['passed']]
             print('Regressions: ' + (', '.join(map(str, regressions)) if regressions else 'none'))
             return 1 if regressions else 0
         if args.html_from_json:
@@ -155,6 +176,9 @@ def main():
             return 0 if collection['passed'] else 1
         if not isinstance(collection, dict) or not isinstance(collection.get('requests'), list) or not collection['requests']:
             raise ValueError('Invalid collection')
+        ids = [item.get('id') for item in collection['requests'] if isinstance(item, dict) and 'id' in item]
+        if ids and (len(ids) != len(collection['requests']) or any(not valid_id(value) for value in ids) or len(set(ids)) != len(ids)):
+            raise ValueError('Invalid request identifiers')
     except (OSError, ValueError, UnicodeError, RecursionError, OverflowError):
         print('Could not read a valid collection', file=sys.stderr)
         return 2
@@ -168,7 +192,10 @@ def main():
             ok, message = run_item(item)
         elapsed_ms = round((time.monotonic() - start) * 1000, 3)
         if args.json or args.html:
-            results.append({'request': index, 'passed': ok, 'message': message, 'elapsed_ms': elapsed_ms})
+            row = {'request': index, 'passed': ok, 'message': message, 'elapsed_ms': elapsed_ms}
+            if isinstance(item, dict) and 'id' in item:
+                row['id'] = item['id']
+            results.append(row)
         else:
             print(f'Request {index}: {"PASS" if ok else "FAIL"} - {message}')
         passed = passed and ok

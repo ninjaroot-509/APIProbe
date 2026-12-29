@@ -370,6 +370,26 @@ class CLITest(unittest.TestCase):
             self.assertFalse(ok)
             connection.assert_not_called()
 
+    def test_validate_collection_offline_without_credentials(self):
+        from apiprobe.__main__ import main
+        request = {'url': 'http://127.0.0.1/?private-query', 'bearer_token_env': 'MISSING_TOKEN',
+                   'expect_json_pointers': {'/private-path': 'private-value'}, 'max_elapsed_ms': 0}
+        with tempfile.NamedTemporaryFile(mode='w+', encoding='utf-8') as file:
+            json.dump({'requests': [request]}, file); file.flush()
+            with patch('sys.argv', ['apiprobe', '--validate', file.name]), \
+                 patch('apiprobe.__main__.http.client.HTTPConnection') as connection, \
+                 patch('apiprobe.__main__.os.environ.get', wraps=os.environ.get) as secrets, \
+                 patch('builtins.print') as output:
+                self.assertEqual(main(), 0)
+                connection.assert_not_called(); self.assertNotIn('MISSING_TOKEN', [call.args[0] for call in secrets.call_args_list])
+                self.assertNotIn('private', str(output.call_args_list))
+            request['expect_json_pointers'] = {'/bad~2': 'private-value'}
+            file.seek(0); file.truncate(); json.dump({'requests': [request]}, file); file.flush()
+            result = subprocess.run([sys.executable, '-B', '-m', 'apiprobe', '--validate', file.name],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1)
+            self.assertNotIn('private', result.stdout + result.stderr)
+
 
 if __name__ == '__main__':
     unittest.main()

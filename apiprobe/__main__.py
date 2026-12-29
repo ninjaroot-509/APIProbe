@@ -50,7 +50,7 @@ def resolve_pointer(value, tokens):
     return value
 
 
-def run_item(item):
+def run_item(item, validate_only=False):
     try:
         raw_url = item['url']
         if not isinstance(raw_url, str) or any(ord(char) <= 32 or ord(char) == 127 for char in raw_url):
@@ -84,10 +84,13 @@ def run_item(item):
             token_env = item['bearer_token_env']
             if not isinstance(token_env, str) or not token_env or '=' in token_env or '\x00' in token_env:
                 raise ValueError('Invalid token environment variable name')
-            token = os.environ.get(token_env)
-            if not token:
-                raise ValueError('Token environment variable is missing')
-            headers['Authorization'] = 'Bearer ' + token
+            if not validate_only:
+                token = os.environ.get(token_env)
+                if not token:
+                    raise ValueError('Token environment variable is missing')
+                headers['Authorization'] = 'Bearer ' + token
+        if validate_only:
+            return True, 'Valid request'
         path = url.path or '/'
         if url.query:
             path += '?' + url.query
@@ -178,6 +181,7 @@ def valid_budget(value):
 def main():
     parser = argparse.ArgumentParser(description='Validate a local HTTP collection')
     output = parser.add_mutually_exclusive_group()
+    output.add_argument('--validate', action='store_true', help='Validate collection offline without reading credentials')
     output.add_argument('--json', action='store_true', help='Write a redacted JSON report to stdout')
     output.add_argument('--html', action='store_true', help='Write a redacted HTML report to stdout')
     output.add_argument('--html-from-json', action='store_true', help='Render a saved JSON report without network access')
@@ -242,9 +246,9 @@ def main():
         elif 'max_elapsed_ms' in item and not valid_budget(budget):
             ok, message = False, 'Invalid request'
         else:
-            ok, message = run_item(item)
+            ok, message = run_item(item, validate_only=True) if args.validate else run_item(item)
         elapsed_ms = round((time.monotonic() - start) * 1000, 3)
-        if ok and budget is not None and elapsed_ms > budget:
+        if ok and not args.validate and budget is not None and elapsed_ms > budget:
             ok, message = False, 'Elapsed time budget exceeded'
         if args.json or args.html:
             row = {'request': index, 'passed': ok, 'message': message, 'elapsed_ms': elapsed_ms}

@@ -13,6 +13,15 @@ from urllib.parse import urlsplit
 MAX_BODY_BYTES = 1024 * 1024
 
 
+def unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError('Duplicate JSON object key')
+        result[key] = value
+    return result
+
+
 def canonical_json(value):
     return json.dumps(value, sort_keys=True, separators=(',', ':'), allow_nan=False)
 
@@ -93,7 +102,7 @@ def main():
     args = parser.parse_args()
     try:
         with open(args.collection, encoding='utf-8') as source:
-            collection = json.load(source)
+            collection = json.load(source, object_pairs_hook=unique_object)
         if not isinstance(collection, dict) or not isinstance(collection.get('requests'), list) or not collection['requests']:
             raise ValueError('Invalid collection')
     except (OSError, ValueError, UnicodeError, RecursionError):

@@ -123,6 +123,22 @@ class CLITest(unittest.TestCase):
         self.assertEqual(result.stderr.strip(), 'Could not read a valid collection')
         self.assertNotIn('Traceback', result.stderr)
 
+    def test_duplicate_collection_keys_are_rejected_before_requests(self):
+        base = f'http://127.0.0.1:{self.server.server_port}'
+        for content in (
+            '{"requests": [], "requests": [{"url": "' + base + '"}]}',
+            '{"requests": [{"url": "' + base + '", "url": "' + base + '/secret"}]}',
+            '{"requests": [{"url": "' + base + '", "expect_json": {"x": 1, "x": 2}}]}',
+        ):
+            with self.subTest(content=content), tempfile.NamedTemporaryFile(mode='w', encoding='utf-8') as file:
+                file.write(content)
+                file.flush()
+                result = subprocess.run([sys.executable, '-B', '-m', 'apiprobe', file.name],
+                                        capture_output=True, text=True)
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(result.stdout, '')
+                self.assertEqual(result.stderr.strip(), 'Could not read a valid collection')
+
     def test_json_body_assertions(self):
         base = f'http://127.0.0.1:{self.server.server_port}'
         cases = [('/json', {'ok': True, 'message': 'private-value'}, 0),

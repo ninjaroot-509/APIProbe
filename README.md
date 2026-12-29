@@ -26,6 +26,8 @@ Créez une collection JSON :
 {"requests": [{"url": "http://127.0.0.1:8000/health", "expect_status": 200, "timeout": 2, "bearer_token_env": "API_TOKEN"}]}
 ```
 
+Les clés JSON dupliquées sont refusées dans toute la collection afin d'éviter qu'une valeur en remplace silencieusement une autre.
+
 Définissez `API_TOKEN` dans l'environnement si l'authentification est nécessaire, puis exécutez `python -m apiprobe collection.json`. Chaque requête est un GET ; le code de sortie vaut 0 si toutes les assertions passent, 1 en cas d'échec et 2 si la collection est invalide. N'inscrivez pas de secrets dans les URL ou le fichier de collection.
 
 Si `bearer_token_env` est présent, il doit nommer une variable d'environnement non vide dont la valeur est définie et non vide ; sinon la requête échoue avant toute connexion.

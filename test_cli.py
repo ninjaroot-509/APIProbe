@@ -252,6 +252,41 @@ class CLITest(unittest.TestCase):
             self.assertEqual(result.stdout, '')
             self.assertEqual(self.run_cli([{'url': 'http://127.0.0.1/'}], '--compare-reports').returncode, 2)
 
+    def test_identified_reports_compare_after_reordering(self):
+        def report(rows):
+            return {'passed': all(state for _, state in rows), 'results': [
+                {'request': i, 'id': name, 'passed': state, 'message': 'HTTP 200; expected 200', 'elapsed_ms': 1}
+                for i, (name, state) in enumerate(rows, 1)]}
+        with tempfile.NamedTemporaryFile(mode='w+', encoding='utf-8') as before, \
+             tempfile.NamedTemporaryFile(mode='w+', encoding='utf-8') as after:
+            json.dump(report([('alpha', True), ('beta', False)]), before); before.flush()
+            for rows, code, expected in [([('beta', False), ('alpha', False)], 1, 'Regressions: 2'),
+                                          ([('beta', True), ('alpha', True)], 0, 'Regressions: none'),
+                                          ([('beta', True), ('beta', False)], 2, ''),
+                                          ([('beta', True), ('other', False)], 2, '')]:
+                after.seek(0); after.truncate(); json.dump(report(rows), after); after.flush()
+                result = subprocess.run([sys.executable, '-B', '-m', 'apiprobe', '--compare-reports',
+                                         before.name, after.name], capture_output=True, text=True)
+                self.assertEqual(result.returncode, code)
+                self.assertEqual(result.stdout.strip(), expected)
+            legacy = report([('beta', True), ('alpha', True)])
+            for row in legacy['results']: row.pop('id')
+            after.seek(0); after.truncate(); json.dump(legacy, after); after.flush()
+            result = subprocess.run([sys.executable, '-B', '-m', 'apiprobe', '--compare-reports',
+                                     before.name, after.name], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 2)
+
+    def test_collection_identifiers_are_unique_and_complete(self):
+        url = f'http://127.0.0.1:{self.server.server_port}'
+        result = self.run_cli([{'url': url, 'id': 'health', 'expect_status': 401}], '--json')
+        self.assertEqual(json.loads(result.stdout)['results'][0]['id'], 'health')
+        for requests in ([{'url': url, 'id': 'same'}, {'url': url, 'id': 'same'}],
+                         [{'url': url, 'id': 'one'}, {'url': url}],
+                         [{'url': url, 'id': '<secret>'}]):
+            result = self.run_cli(requests, '--json')
+            self.assertEqual(result.returncode, 2)
+            self.assertEqual(result.stdout, '')
+
 
 if __name__ == '__main__':
     unittest.main()

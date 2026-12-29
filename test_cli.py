@@ -16,6 +16,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path.startswith('/json'):
             body = {'/json': b'{"message":"private-value","ok":true}',
+                    '/json-pointer': b'{"a/b":{"~key":[null,"private-value"]}}',
                     '/json-duplicate': b'{"ok":false,"ok":true}',
                     '/json-nested-duplicate': b'{"nested":{"ok":false,"ok":true}}',
                     '/json-invalid': b'{bad', '/json-large': b' ' * (1024 * 1024 + 1)}[self.path]
@@ -352,6 +353,22 @@ class CLITest(unittest.TestCase):
                                     capture_output=True, text=True)
             self.assertEqual(result.returncode, 2)
             self.assertEqual(result.stdout, '')
+
+    def test_json_pointer_assertions(self):
+        url = f'http://127.0.0.1:{self.server.server_port}/json-pointer'
+        cases = [({'/a~1b/~0key/0': None}, 0), ({'/a~1b/~0key/1': 'private-value'}, 0),
+                 ({'/a~1b/~0key/2': None}, 1), ({'/a~1b/~0key/01': None}, 1),
+                 ({'/missing': None}, 1), ({'/a~2b': None}, 1), ({'': {'a/b': {'~key': [None, 'private-value']}}}, 0)]
+        for pointers, code in cases:
+            with self.subTest(pointers=pointers):
+                result = self.run_cli([{'url': url, 'expect_json_pointers': pointers}], '--json')
+                self.assertEqual(result.returncode, code)
+                self.assertNotIn('private-value', result.stdout + result.stderr)
+                self.assertNotIn('/a~1b', result.stdout + result.stderr)
+        with patch('apiprobe.__main__.http.client.HTTPConnection') as connection:
+            ok, _ = run_item({'url': url, 'expect_json_pointers': {'/bad~2': 0}})
+            self.assertFalse(ok)
+            connection.assert_not_called()
 
 
 if __name__ == '__main__':

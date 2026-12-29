@@ -287,6 +287,30 @@ class CLITest(unittest.TestCase):
             self.assertEqual(result.returncode, 2)
             self.assertEqual(result.stdout, '')
 
+    def test_latency_threshold_with_reordered_reports(self):
+        def report(rows):
+            return {'passed': True, 'results': [
+                {'request': i, 'id': name, 'passed': True, 'message': 'HTTP 200; expected 200', 'elapsed_ms': elapsed}
+                for i, (name, elapsed) in enumerate(rows, 1)]}
+        with tempfile.NamedTemporaryFile(mode='w+', encoding='utf-8') as before, \
+             tempfile.NamedTemporaryFile(mode='w+', encoding='utf-8') as after:
+            json.dump(report([('alpha', 100), ('beta', 20)]), before); before.flush()
+            json.dump(report([('beta', 71), ('alpha', 150)]), after); after.flush()
+            base = [sys.executable, '-B', '-m', 'apiprobe', '--compare-reports']
+            for extra, code, expected in [([], 0, ''), (['--latency-increase-ms', '50'], 1, 'Latency increases: 1'),
+                                           (['--latency-increase-ms', '51'], 0, 'Latency increases: none'),
+                                           (['--latency-increase-ms', '-1'], 2, ''),
+                                           (['--latency-increase-ms', 'nan'], 2, '')]:
+                result = subprocess.run(base + extra + [before.name, after.name], capture_output=True, text=True)
+                self.assertEqual(result.returncode, code)
+                self.assertIn(expected, result.stdout)
+            invalid = report([('beta', 71), ('alpha', 150)])
+            del invalid['results'][0]['elapsed_ms']
+            after.seek(0); after.truncate(); json.dump(invalid, after); after.flush()
+            result = subprocess.run(base + ['--latency-increase-ms', '0', before.name, after.name],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 2)
+
 
 if __name__ == '__main__':
     unittest.main()

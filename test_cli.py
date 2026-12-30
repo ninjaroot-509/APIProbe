@@ -461,6 +461,41 @@ class CLITest(unittest.TestCase):
                                     capture_output=True, text=True)
             self.assertEqual(result.returncode, 2); self.assertEqual(result.stdout, '')
 
+    def test_history_coverage_threshold(self):
+        with tempfile.TemporaryDirectory() as directory:
+            paths = []
+            for index, rows in enumerate([[('alpha', True), ('beta', True)], [('beta', False)]]):
+                results = [{'request': n, 'id': name, 'passed': passed,
+                            'message': 'HTTP 200; expected 200', 'elapsed_ms': 0}
+                           for n, (name, passed) in enumerate(rows, 1)]
+                path = os.path.join(directory, str(index))
+                with open(path, 'w', encoding='utf-8') as report:
+                    json.dump({'passed': all(row['passed'] for row in results), 'results': results}, report)
+                paths.append(path)
+            def invoke(*options):
+                return subprocess.run([sys.executable, '-B', '-m', 'apiprobe', '--history', *paths, *options],
+                                      capture_output=True, text=True)
+            default = invoke()
+            self.assertEqual(default.returncode, 0)
+            self.assertIn('alpha: passed=1 failed=0 missing=1 success_rate=100.00%', default.stdout)
+            for options, code in [
+                (('--min-coverage-percent', '0'), 0),
+                (('--min-coverage-percent', '50'), 0),
+                (('--min-coverage-percent', '50.001'), 1),
+                (('--min-coverage-percent', '100'), 1),
+                (('--min-coverage-percent', '50', '--min-success-percent', '50'), 0),
+                (('--min-coverage-percent', '50', '--min-success-percent', '51'), 1),
+                (('--min-coverage-percent', '51', '--min-success-percent', '0'), 1),
+            ]:
+                result = invoke(*options)
+                self.assertEqual(result.returncode, code)
+                self.assertEqual(result.stdout, default.stdout)
+            for value in ['-1', '101', 'nan', 'inf', 'invalid']:
+                self.assertEqual(invoke('--min-coverage-percent', value).returncode, 2)
+            result = subprocess.run([sys.executable, '-B', '-m', 'apiprobe', '--validate',
+                                     '--min-coverage-percent', '50', paths[0]], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 2)
+
     def test_history_success_threshold(self):
         with tempfile.TemporaryDirectory() as directory:
             paths = []

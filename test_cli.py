@@ -449,8 +449,8 @@ class CLITest(unittest.TestCase):
                  patch('builtins.print') as output:
                 self.assertEqual(main(), 0); connection.assert_not_called()
                 self.assertEqual([call.args[0] for call in output.call_args_list], [
-                    'alpha: passed=1 failed=1 missing=0 success_rate=50.00% durations=2 median_ms=1.0 maximum_ms=1 p95_ms=1',
-                    'beta: passed=0 failed=1 missing=1 success_rate=0.00% durations=1 median_ms=1 maximum_ms=1 p95_ms=1'])
+                    'alpha: passed=1 failed=1 missing=0 success_rate=50.00% durations=2 median_ms=1.0 maximum_ms=1 p95_ms=1 latest=fail consecutive_failures=1',
+                    'beta: passed=0 failed=1 missing=1 success_rate=0.00% durations=1 median_ms=1 maximum_ms=1 p95_ms=1 latest=missing consecutive_failures=0'])
             second.seek(0); second.truncate(); second.write('x' * (1024 * 1024 + 1)); second.flush()
             result = subprocess.run([sys.executable, '-B', '-m', 'apiprobe', '--history', first.name, second.name],
                                     capture_output=True, text=True)
@@ -460,6 +460,30 @@ class CLITest(unittest.TestCase):
             result = subprocess.run([sys.executable, '-B', '-m', 'apiprobe', '--history', first.name, second.name],
                                     capture_output=True, text=True)
             self.assertEqual(result.returncode, 2); self.assertEqual(result.stdout, '')
+
+    def test_history_recent_failures_and_missing(self):
+        with tempfile.TemporaryDirectory() as directory:
+            paths = []
+            for index, rows in enumerate([
+                [('recovered', False), ('gap', False), ('missing', False), ('failing', True)],
+                [('recovered', False), ('missing', False), ('failing', False)],
+                [('recovered', True), ('gap', False), ('failing', False)],
+            ]):
+                results = [{'request': n, 'id': name, 'passed': passed,
+                            'message': 'HTTP 200; expected 200', 'elapsed_ms': 0}
+                           for n, (name, passed) in enumerate(rows, 1)]
+                path = os.path.join(directory, str(index))
+                with open(path, 'w', encoding='utf-8') as report:
+                    json.dump({'passed': all(row['passed'] for row in results), 'results': results}, report)
+                paths.append(path)
+            result = subprocess.run([sys.executable, '-B', '-m', 'apiprobe', '--history', *paths],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0)
+            lines = {line.split(':')[0]: line for line in result.stdout.splitlines()}
+            self.assertTrue(lines['recovered'].endswith('latest=pass consecutive_failures=0'))
+            self.assertTrue(lines['gap'].endswith('latest=fail consecutive_failures=1'))
+            self.assertTrue(lines['missing'].endswith('latest=missing consecutive_failures=0'))
+            self.assertTrue(lines['failing'].endswith('latest=fail consecutive_failures=2'))
 
     def test_history_p95_nearest_rank_and_missing(self):
         with tempfile.TemporaryDirectory() as directory:

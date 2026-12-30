@@ -69,3 +69,5 @@ Avant une exécution, `python -m apiprobe --check-env collection.json` valide le
 La synthèse d'historique affiche aussi le nombre de durées disponibles, leur médiane et leur maximum en millisecondes par identifiant. Les durées des échecs sont incluses ; une requête absente ne contribue pas, tandis que zéro est une mesure valide. Les rapports dont une durée est absente ou invalide sont refusés.
 
 Elle affiche également `p95_ms` : les durées observées sont triées et la valeur au rang supérieur à 95 % (rang `ceil(0,95 × nombre de durées)`, à partir de 1) est retenue. Les absences ne comptent pas comme mesures ; sur un petit échantillon, le p95 peut être égal au maximum.
+
+Les rapports doivent être fournis du plus ancien au plus récent. `latest` indique `pass`, `fail` ou `missing` pour le dernier rapport ; `consecutive_failures` compte les échecs consécutifs confirmés jusqu'à ce dernier rapport. Un succès ou une absence interrompt cette suite : une absence indique un état inconnu, pas une récupération.

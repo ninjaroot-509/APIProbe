@@ -217,7 +217,7 @@ def main():
             parser.error('--history accepts at most 100 report paths')
         try:
             history = {}
-            for path in args.history:
+            for report_index, path in enumerate(args.history):
                 with open(path, 'rb') as source:
                     content = source.read(MAX_BODY_BYTES + 1)
                 if len(content) > MAX_BODY_BYTES:
@@ -227,16 +227,22 @@ def main():
                 if 'id' not in report['results'][0]:
                     raise ValueError('Report lacks identifiers')
                 for row in report['results']:
-                    counts = history.setdefault(row['id'], [0, 0, []])
+                    counts = history.setdefault(row['id'], [0, 0, [], -2, 0, None])
                     counts[0 if row['passed'] else 1] += 1
                     counts[2].append(row['elapsed_ms'])
-            for identifier, (passed, failed, durations) in sorted(history.items()):
+                    counts[4] = 0 if row['passed'] else (counts[4] if counts[3] == report_index - 1 else 0) + 1
+                    counts[3], counts[5] = report_index, row['passed']
+            for identifier, (passed, failed, durations, last_index, streak, last_passed) in sorted(history.items()):
                 missing = len(args.history) - passed - failed
                 rate = 100 * passed / (passed + failed)
                 median, maximum = duration_summary(durations)
                 p95 = sorted(durations)[(95 * len(durations) + 99) // 100 - 1]
+                latest = 'missing' if last_index != len(args.history) - 1 else ('pass' if last_passed else 'fail')
+                if latest == 'missing':
+                    streak = 0
                 print(f'{identifier}: passed={passed} failed={failed} missing={missing} success_rate={rate:.2f}% '
-                      f'durations={len(durations)} median_ms={median} maximum_ms={maximum} p95_ms={p95}')
+                      f'durations={len(durations)} median_ms={median} maximum_ms={maximum} p95_ms={p95} '
+                      f'latest={latest} consecutive_failures={streak}')
             return 0
         except (OSError, ValueError, UnicodeError, RecursionError, OverflowError):
             print('Could not read valid identified reports', file=sys.stderr)

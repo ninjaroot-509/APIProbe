@@ -9,7 +9,7 @@ import unittest
 import xml.etree.ElementTree as ET
 from html.parser import HTMLParser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from apiprobe.__main__ import run_item
 
@@ -387,6 +387,20 @@ class CLITest(unittest.TestCase):
                                     capture_output=True, text=True)
             self.assertEqual(result.returncode, 2)
             self.assertEqual(result.stdout, '')
+
+    def test_nonfinite_response_json_fails_partial_and_whole_assertions(self):
+        for constant in (b'NaN', b'Infinity', b'-Infinity'):
+            response = MagicMock(status=200)
+            response.read.return_value = b'{"wanted":1,"secret":' + constant + b'}'
+            connection = MagicMock()
+            connection.getresponse.return_value = response
+            for assertion in ({'expect_json_pointers': {'/wanted': 1}},
+                              {'expect_json': {'wanted': 1}}):
+                with self.subTest(constant=constant, assertion=assertion), \
+                     patch('apiprobe.__main__.http.client.HTTPConnection', return_value=connection):
+                    ok, message = run_item({'url': 'http://127.0.0.1/', **assertion})
+                    self.assertFalse(ok)
+                    self.assertEqual(message, 'Response JSON assertion failed')
 
     def test_json_pointer_assertions(self):
         url = f'http://127.0.0.1:{self.server.server_port}/json-pointer'

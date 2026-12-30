@@ -209,9 +209,13 @@ def main():
     output.add_argument('--junit-from-json', action='store_true', help='Render a saved JSON report as JUnit XML offline')
     output.add_argument('--compare-reports', action='store_true', help='Compare two saved JSON reports offline')
     parser.add_argument('--latency-increase-ms', type=float, help='Flag increases greater than this many milliseconds')
+    parser.add_argument('--min-success-percent', type=float, help='Fail history if any success rate is below this percentage')
     parser.add_argument('collection', nargs='?', help='Path to a JSON collection or saved report')
     parser.add_argument('current_report', nargs='?', help='Current report for comparison')
     args = parser.parse_args()
+    if args.min_success_percent is not None and (not args.history or not math.isfinite(args.min_success_percent)
+                                                 or not 0 <= args.min_success_percent <= 100):
+        parser.error('--min-success-percent requires --history and a finite percentage from 0 to 100')
     if args.history:
         if args.collection or args.current_report or args.latency_increase_ms is not None or len(args.history) > 100:
             parser.error('--history accepts at most 100 report paths')
@@ -232,9 +236,12 @@ def main():
                     counts[2].append(row['elapsed_ms'])
                     counts[4] = 0 if row['passed'] else (counts[4] if counts[3] == report_index - 1 else 0) + 1
                     counts[3], counts[5] = report_index, row['passed']
+            below_threshold = False
             for identifier, (passed, failed, durations, last_index, streak, last_passed) in sorted(history.items()):
                 missing = len(args.history) - passed - failed
                 rate = 100 * passed / (passed + failed)
+                if args.min_success_percent is not None and rate < args.min_success_percent:
+                    below_threshold = True
                 median, maximum = duration_summary(durations)
                 p95 = sorted(durations)[(95 * len(durations) + 99) // 100 - 1]
                 latest = 'missing' if last_index != len(args.history) - 1 else ('pass' if last_passed else 'fail')
@@ -243,7 +250,7 @@ def main():
                 print(f'{identifier}: passed={passed} failed={failed} missing={missing} success_rate={rate:.2f}% '
                       f'durations={len(durations)} median_ms={median} maximum_ms={maximum} p95_ms={p95} '
                       f'latest={latest} consecutive_failures={streak}')
-            return 0
+            return 1 if below_threshold else 0
         except (OSError, ValueError, UnicodeError, RecursionError, OverflowError):
             print('Could not read valid identified reports', file=sys.stderr)
             return 2

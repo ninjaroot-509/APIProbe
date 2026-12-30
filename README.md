@@ -72,6 +72,8 @@ Elle affiche également `p95_ms` : les durées observées sont triées et la val
 
 Les rapports doivent être fournis du plus ancien au plus récent. `latest` indique `pass`, `fail` ou `missing` pour le dernier rapport ; `consecutive_failures` compte les échecs consécutifs confirmés jusqu'à ce dernier rapport. Un succès ou une absence interrompt cette suite : une absence indique un état inconnu, pas une récupération.
 
+Pour signaler un taux insuffisant en CI, ajoutez `--min-success-percent 95` à `--history`. Le seuil est un pourcentage fini de 0 à 100 ; le code de sortie devient 1 si le taux non arrondi d'au moins un identifiant est strictement inférieur au seuil, et reste 0 en cas d'égalité. Les absences ne sont ni des succès ni des échecs et ne comptent pas dans le taux ; ce contrôle ne garantit donc pas la présence de chaque identifiant dans tous les rapports. Sans option, le code reste 0 pour une synthèse valide ; une entrée ou option invalide retourne 2.
+
 ## Exemple de validation périodique hors ligne
 
 Sur un système POSIX, `python examples/scheduled_validate.py examples/synthetic-collection.json /chemin/prive/apiprobe-history` exécute **une seule** validation `--validate` sans connexion ni lecture de jeton. Un planificateur externe peut lancer cette commande périodiquement depuis la racine du projet ; aucun planificateur n'est configuré par l'exemple. La collection fournie est synthétique et ne contacte pas le serveur indiqué. Cette validation ne surveille pas la disponibilité d'une API.

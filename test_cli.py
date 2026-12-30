@@ -461,6 +461,33 @@ class CLITest(unittest.TestCase):
                                     capture_output=True, text=True)
             self.assertEqual(result.returncode, 2); self.assertEqual(result.stdout, '')
 
+    def test_history_success_threshold(self):
+        with tempfile.TemporaryDirectory() as directory:
+            paths = []
+            for index, rows in enumerate([[('alpha', True), ('beta', True)], [('alpha', False)], [('beta', True)]]):
+                results = [{'request': n, 'id': name, 'passed': passed,
+                            'message': 'HTTP 200; expected 200', 'elapsed_ms': 0}
+                           for n, (name, passed) in enumerate(rows, 1)]
+                path = os.path.join(directory, str(index))
+                with open(path, 'w', encoding='utf-8') as report:
+                    json.dump({'passed': all(row['passed'] for row in results), 'results': results}, report)
+                paths.append(path)
+            def invoke(*options):
+                return subprocess.run([sys.executable, '-B', '-m', 'apiprobe', '--history', *paths, *options],
+                                      capture_output=True, text=True)
+            default = invoke()
+            self.assertEqual(default.returncode, 0)
+            self.assertIn('alpha: passed=1 failed=1 missing=1 success_rate=50.00%', default.stdout)
+            for threshold, code in [('0', 0), ('50', 0), ('50.001', 1), ('100', 1)]:
+                result = invoke('--min-success-percent', threshold)
+                self.assertEqual(result.returncode, code)
+                self.assertEqual(result.stdout, default.stdout)
+            for threshold in ['-1', '101', 'nan', 'inf', 'invalid']:
+                self.assertEqual(invoke('--min-success-percent', threshold).returncode, 2)
+            result = subprocess.run([sys.executable, '-B', '-m', 'apiprobe', '--validate',
+                                     '--min-success-percent', '50', paths[0]], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 2)
+
     def test_history_recent_failures_and_missing(self):
         with tempfile.TemporaryDirectory() as directory:
             paths = []

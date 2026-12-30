@@ -230,11 +230,28 @@ class CLITest(unittest.TestCase):
                         'message': '<script>&', 'elapsed_ms': 0}]})
         self.assertIn('&lt;script&gt;&amp;', str(output.call_args_list))
 
+    def test_offline_consumers_reject_contradictory_results(self):
+        consumers = [('--html-from-json',), ('--junit-from-json',),
+                     ('--history',), ('--compare-reports',)]
+        for passed, message in [(True, 'HTTP 500; expected 200'),
+                                (False, 'HTTP 200; expected 200'),
+                                (True, 'Request timed out')]:
+            report = {'passed': passed, 'results': [{'request': 1, 'id': 'health',
+                      'passed': passed, 'message': message, 'elapsed_ms': 1}]}
+            with tempfile.NamedTemporaryFile(mode='w+', encoding='utf-8') as saved:
+                json.dump(report, saved); saved.flush()
+                for consumer in consumers:
+                    paths = [saved.name, saved.name] if consumer[0] == '--compare-reports' else [saved.name]
+                    result = subprocess.run([sys.executable, '-B', '-m', 'apiprobe', *consumer, *paths],
+                                            capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 2, (consumer, report, result.stderr))
+                    self.assertEqual(result.stdout, '')
+
     def test_compare_saved_reports_offline(self):
         from apiprobe.__main__ import main
         def report(states):
             return {'passed': all(states), 'results': [
-                {'request': i, 'passed': state, 'message': 'HTTP 200; expected 200', 'elapsed_ms': 1}
+                {'request': i, 'passed': state, 'message': 'HTTP 200; expected 200' if state else 'HTTP 500; expected 200', 'elapsed_ms': 1}
                 for i, state in enumerate(states, 1)]}
         with tempfile.NamedTemporaryFile(mode='w+', encoding='utf-8') as before, \
              tempfile.NamedTemporaryFile(mode='w+', encoding='utf-8') as after:
@@ -258,7 +275,7 @@ class CLITest(unittest.TestCase):
     def test_identified_reports_compare_after_reordering(self):
         def report(rows):
             return {'passed': all(state for _, state in rows), 'results': [
-                {'request': i, 'id': name, 'passed': state, 'message': 'HTTP 200; expected 200', 'elapsed_ms': 1}
+                {'request': i, 'id': name, 'passed': state, 'message': 'HTTP 200; expected 200' if state else 'HTTP 500; expected 200', 'elapsed_ms': 1}
                 for i, (name, state) in enumerate(rows, 1)]}
         with tempfile.NamedTemporaryFile(mode='w+', encoding='utf-8') as before, \
              tempfile.NamedTemporaryFile(mode='w+', encoding='utf-8') as after:
@@ -439,7 +456,7 @@ class CLITest(unittest.TestCase):
         from apiprobe.__main__ import main
         def report(rows):
             return {'passed': all(state for _, state in rows), 'results': [
-                {'request': i, 'id': name, 'passed': state, 'message': 'HTTP 200; expected 200', 'elapsed_ms': 1}
+                {'request': i, 'id': name, 'passed': state, 'message': 'HTTP 200; expected 200' if state else 'HTTP 500; expected 200', 'elapsed_ms': 1}
                 for i, (name, state) in enumerate(rows, 1)]}
         with tempfile.NamedTemporaryFile(mode='w+', encoding='utf-8') as first, \
              tempfile.NamedTemporaryFile(mode='w+', encoding='utf-8') as second:
@@ -532,7 +549,7 @@ class CLITest(unittest.TestCase):
             paths = []
             for index, rows in enumerate([[('alpha', True), ('beta', True)], [('beta', False)]]):
                 results = [{'request': n, 'id': name, 'passed': passed,
-                            'message': 'HTTP 200; expected 200', 'elapsed_ms': 0}
+                            'message': 'HTTP 200; expected 200' if passed else 'HTTP 500; expected 200', 'elapsed_ms': 0}
                            for n, (name, passed) in enumerate(rows, 1)]
                 path = os.path.join(directory, str(index))
                 with open(path, 'w', encoding='utf-8') as report:
@@ -567,7 +584,7 @@ class CLITest(unittest.TestCase):
             paths = []
             for index, rows in enumerate([[('alpha', True), ('beta', True)], [('alpha', False)], [('beta', True)]]):
                 results = [{'request': n, 'id': name, 'passed': passed,
-                            'message': 'HTTP 200; expected 200', 'elapsed_ms': 0}
+                            'message': 'HTTP 200; expected 200' if passed else 'HTTP 500; expected 200', 'elapsed_ms': 0}
                            for n, (name, passed) in enumerate(rows, 1)]
                 path = os.path.join(directory, str(index))
                 with open(path, 'w', encoding='utf-8') as report:
@@ -598,7 +615,7 @@ class CLITest(unittest.TestCase):
                 [('recovered', True), ('gap', False), ('failing', False)],
             ]):
                 results = [{'request': n, 'id': name, 'passed': passed,
-                            'message': 'HTTP 200; expected 200', 'elapsed_ms': 0}
+                            'message': 'HTTP 200; expected 200' if passed else 'HTTP 500; expected 200', 'elapsed_ms': 0}
                            for n, (name, passed) in enumerate(rows, 1)]
                 path = os.path.join(directory, str(index))
                 with open(path, 'w', encoding='utf-8') as report:
@@ -635,7 +652,7 @@ class CLITest(unittest.TestCase):
     def test_history_duration_stats_reordered_and_missing(self):
         def report(rows):
             return {'passed': all(state for _, state, _ in rows), 'results': [
-                {'request': i, 'id': name, 'passed': state, 'message': 'HTTP 200; expected 200', 'elapsed_ms': duration}
+                {'request': i, 'id': name, 'passed': state, 'message': 'HTTP 200; expected 200' if state else 'HTTP 500; expected 200', 'elapsed_ms': duration}
                 for i, (name, state, duration) in enumerate(rows, 1)]}
         with tempfile.NamedTemporaryFile(mode='w+', encoding='utf-8') as first, \
              tempfile.NamedTemporaryFile(mode='w+', encoding='utf-8') as second:

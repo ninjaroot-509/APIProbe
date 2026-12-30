@@ -461,6 +461,33 @@ class CLITest(unittest.TestCase):
                                     capture_output=True, text=True)
             self.assertEqual(result.returncode, 2); self.assertEqual(result.stdout, '')
 
+    def test_history_expected_identifiers(self):
+        with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8') as report:
+            json.dump({'passed': True, 'results': [{'request': 1, 'id': 'health', 'passed': True,
+                      'message': 'HTTP 200; expected 200', 'elapsed_ms': 0}]}, report)
+            report.flush()
+            def invoke(*options):
+                return subprocess.run([sys.executable, '-B', '-m', 'apiprobe', '--history', report.name, *options],
+                                      capture_output=True, text=True)
+            baseline = invoke()
+            self.assertEqual(baseline.returncode, 0)
+            present = invoke('--expect-id', 'health')
+            self.assertEqual(present.returncode, 0)
+            self.assertEqual(present.stdout, baseline.stdout)
+            missing = invoke('--expect-id', 'health', '--expect-id', 'payments', '--min-coverage-percent', '0')
+            self.assertEqual(missing.returncode, 1)
+            self.assertIn('payments: no observations; missing=1', missing.stdout)
+            self.assertIn(baseline.stdout, missing.stdout)
+            self.assertNotIn('payments: passed=', missing.stdout)
+            for options in [('--expect-id', 'bad id'), ('--expect-id', ''),
+                            ('--expect-id', 'health', '--expect-id', 'health')]:
+                result = invoke(*options)
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(result.stdout, '')
+            result = subprocess.run([sys.executable, '-B', '-m', 'apiprobe', '--validate', '--expect-id',
+                                     'health', report.name], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 2)
+
     def test_history_coverage_threshold(self):
         with tempfile.TemporaryDirectory() as directory:
             paths = []

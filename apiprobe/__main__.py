@@ -211,9 +211,13 @@ def main():
     parser.add_argument('--latency-increase-ms', type=float, help='Flag increases greater than this many milliseconds')
     parser.add_argument('--min-success-percent', type=float, help='Fail history if any success rate is below this percentage')
     parser.add_argument('--min-coverage-percent', type=float, help='Fail history if any identifier occurs in fewer reports than this percentage')
+    parser.add_argument('--expect-id', action='append', metavar='ID', help='Require a public identifier to appear in history; repeat for each ID')
     parser.add_argument('collection', nargs='?', help='Path to a JSON collection or saved report')
     parser.add_argument('current_report', nargs='?', help='Current report for comparison')
     args = parser.parse_args()
+    if args.expect_id is not None and (not args.history or any(not valid_id(value) for value in args.expect_id)
+                                       or len(set(args.expect_id)) != len(args.expect_id)):
+        parser.error('--expect-id requires --history and distinct valid public identifiers')
     if args.min_success_percent is not None and (not args.history or not math.isfinite(args.min_success_percent)
                                                  or not 0 <= args.min_success_percent <= 100):
         parser.error('--min-success-percent requires --history and a finite percentage from 0 to 100')
@@ -241,6 +245,9 @@ def main():
                     counts[4] = 0 if row['passed'] else (counts[4] if counts[3] == report_index - 1 else 0) + 1
                     counts[3], counts[5] = report_index, row['passed']
             below_threshold = False
+            for identifier in sorted(set(args.expect_id or ()) - history.keys()):
+                print(f'{identifier}: no observations; missing={len(args.history)}')
+                below_threshold = True
             for identifier, (passed, failed, durations, last_index, streak, last_passed) in sorted(history.items()):
                 missing = len(args.history) - passed - failed
                 rate = 100 * passed / (passed + failed)

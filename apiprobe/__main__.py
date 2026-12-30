@@ -210,12 +210,16 @@ def main():
     output.add_argument('--compare-reports', action='store_true', help='Compare two saved JSON reports offline')
     parser.add_argument('--latency-increase-ms', type=float, help='Flag increases greater than this many milliseconds')
     parser.add_argument('--min-success-percent', type=float, help='Fail history if any success rate is below this percentage')
+    parser.add_argument('--min-coverage-percent', type=float, help='Fail history if any identifier occurs in fewer reports than this percentage')
     parser.add_argument('collection', nargs='?', help='Path to a JSON collection or saved report')
     parser.add_argument('current_report', nargs='?', help='Current report for comparison')
     args = parser.parse_args()
     if args.min_success_percent is not None and (not args.history or not math.isfinite(args.min_success_percent)
                                                  or not 0 <= args.min_success_percent <= 100):
         parser.error('--min-success-percent requires --history and a finite percentage from 0 to 100')
+    if args.min_coverage_percent is not None and (not args.history or not math.isfinite(args.min_coverage_percent)
+                                                  or not 0 <= args.min_coverage_percent <= 100):
+        parser.error('--min-coverage-percent requires --history and a finite percentage from 0 to 100')
     if args.history:
         if args.collection or args.current_report or args.latency_increase_ms is not None or len(args.history) > 100:
             parser.error('--history accepts at most 100 report paths')
@@ -241,6 +245,8 @@ def main():
                 missing = len(args.history) - passed - failed
                 rate = 100 * passed / (passed + failed)
                 if args.min_success_percent is not None and rate < args.min_success_percent:
+                    below_threshold = True
+                if args.min_coverage_percent is not None and 100 * (passed + failed) / len(args.history) < args.min_coverage_percent:
                     below_threshold = True
                 median, maximum = duration_summary(durations)
                 p95 = sorted(durations)[(95 * len(durations) + 99) // 100 - 1]

@@ -74,6 +74,8 @@ Les rapports doivent être fournis du plus ancien au plus récent. `latest` indi
 
 Pour signaler un taux insuffisant en CI, ajoutez `--min-success-percent 95` à `--history`. Le seuil est un pourcentage fini de 0 à 100 ; le code de sortie devient 1 si le taux non arrondi d'au moins un identifiant est strictement inférieur au seuil, et reste 0 en cas d'égalité. Les absences ne sont ni des succès ni des échecs et ne comptent pas dans le taux ; ce contrôle ne garantit donc pas la présence de chaque identifiant dans tous les rapports. Sans option, le code reste 0 pour une synthèse valide ; une entrée ou option invalide retourne 2.
 
+`--min-coverage-percent 95` vérifie séparément la proportion de rapports contenant chaque identifiant : succès et échecs comptent comme présents, les absences réduisent la couverture. Le seuil est un pourcentage fini de 0 à 100 ; une couverture strictement inférieure produit le code 1, et l'égalité passe. Il peut être combiné au seuil de succès : l'échec de l'un ou l'autre produit 1. Seuls les identifiants présents dans au moins un rapport sont évalués ; sans liste externe, un identifiant absent de tous les rapports est inconnu.
+
 ## Exemple de validation périodique hors ligne
 
 Sur un système POSIX, `python examples/scheduled_validate.py examples/synthetic-collection.json /chemin/prive/apiprobe-history` exécute **une seule** validation `--validate` sans connexion ni lecture de jeton. Un planificateur externe peut lancer cette commande périodiquement depuis la racine du projet ; aucun planificateur n'est configuré par l'exemple. La collection fournie est synthétique et ne contacte pas le serveur indiqué. Cette validation ne surveille pas la disponibilité d'une API.

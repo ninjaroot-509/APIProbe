@@ -186,6 +186,9 @@ def validate_report(report):
                 or not isinstance(message, str) or (message not in messages and not re.fullmatch(r'HTTP [1-9][0-9]{2}; expected [1-5][0-9]{2}', message))
                 or type(elapsed) not in (int, float) or not 0 <= elapsed or not math.isfinite(elapsed)):
             raise ValueError('Invalid report')
+        http_message = re.fullmatch(r'HTTP ([1-9][0-9]{2}); expected ([1-5][0-9]{2})', message)
+        if row['passed'] != (http_message is not None and http_message.group(1) == http_message.group(2)):
+            raise ValueError('Inconsistent report result')
     if report['passed'] != all(row['passed'] for row in report['results']):
         raise ValueError('Invalid report')
 

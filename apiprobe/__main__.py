@@ -234,8 +234,9 @@ def main():
                 missing = len(args.history) - passed - failed
                 rate = 100 * passed / (passed + failed)
                 median, maximum = duration_summary(durations)
+                p95 = sorted(durations)[(95 * len(durations) + 99) // 100 - 1]
                 print(f'{identifier}: passed={passed} failed={failed} missing={missing} success_rate={rate:.2f}% '
-                      f'durations={len(durations)} median_ms={median} maximum_ms={maximum}')
+                      f'durations={len(durations)} median_ms={median} maximum_ms={maximum} p95_ms={p95}')
             return 0
         except (OSError, ValueError, UnicodeError, RecursionError, OverflowError):
             print('Could not read valid identified reports', file=sys.stderr)

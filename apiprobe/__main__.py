@@ -75,7 +75,7 @@ def run_item(item, validate_only=False, check_env=False):
             raise ValueError('Invalid expected status')
         expected_headers = item.get('expect_headers', {})
         if not isinstance(expected_headers, dict) or any(
-            not isinstance(name, str) or not name or not isinstance(value, str)
+            not isinstance(name, str) or not re.fullmatch(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+", name) or not isinstance(value, str)
             for name, value in expected_headers.items()
         ):
             raise ValueError('Invalid expected headers')

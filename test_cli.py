@@ -116,11 +116,15 @@ class CLITest(unittest.TestCase):
             self.assertNotIn('expect_staus', result.stdout + result.stderr)
 
     def test_invalid_header_assertions_do_not_connect(self):
-        for headers in ([], {'X-Probe': 1}, {'': 'value'}):
+        for headers in ([], {'X-Probe': 1}, {'': 'value'}, {'bad name': 'x'},
+                        {'bad\nname': 'x'}, {'é': 'x'}, {'bad:name': 'x'}):
             with self.subTest(headers=headers), patch('apiprobe.__main__.http.client.HTTPConnection') as connection:
                 ok, _ = run_item({'url': 'http://127.0.0.1/', 'expect_headers': headers})
                 self.assertFalse(ok)
                 connection.assert_not_called()
+                self.assertFalse(run_item({'url': 'http://127.0.0.1/', 'expect_headers': headers}, validate_only=True)[0])
+        self.assertTrue(run_item({'url': 'http://127.0.0.1/',
+                                  'expect_headers': {"!#$%&'*+-.^_`|~09AZaz": 'x'}}, validate_only=True)[0])
 
     def test_invalid_token_environment_settings_do_not_connect(self):
         for name in ('', None, False, 0, 'BAD=NAME', 'BAD\x00NAME', 'MISSING_TEST_TOKEN'):

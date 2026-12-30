@@ -71,3 +71,9 @@ La synthèse d'historique affiche aussi le nombre de durées disponibles, leur m
 Elle affiche également `p95_ms` : les durées observées sont triées et la valeur au rang supérieur à 95 % (rang `ceil(0,95 × nombre de durées)`, à partir de 1) est retenue. Les absences ne comptent pas comme mesures ; sur un petit échantillon, le p95 peut être égal au maximum.
 
 Les rapports doivent être fournis du plus ancien au plus récent. `latest` indique `pass`, `fail` ou `missing` pour le dernier rapport ; `consecutive_failures` compte les échecs consécutifs confirmés jusqu'à ce dernier rapport. Un succès ou une absence interrompt cette suite : une absence indique un état inconnu, pas une récupération.
+
+## Exemple de validation périodique hors ligne
+
+Sur un système POSIX, `python examples/scheduled_validate.py examples/synthetic-collection.json /chemin/prive/apiprobe-history` exécute **une seule** validation `--validate` sans connexion ni lecture de jeton. Un planificateur externe peut lancer cette commande périodiquement depuis la racine du projet ; aucun planificateur n'est configuré par l'exemple. La collection fournie est synthétique et ne contacte pas le serveur indiqué. Cette validation ne surveille pas la disponibilité d'une API.
+
+Le répertoire d'historique doit être privé et réservé à cet exemple. Un verrou `flock` empêche deux exécutions simultanées utilisant le même répertoire (code 75 si occupé). Dix fichiers au maximum conservent seulement l'heure et le code de sortie ; ce journal n'est pas le format de rapport `--history`. Les sorties de la CLI sont supprimées afin de ne pas journaliser ses données. Le script renvoie 0, 1 ou 2 selon la validation, et 2 en cas d'erreur d'écriture ou de lancement. En cas d'arrêt brutal, un fichier temporaire peut subsister et doit être supprimé manuellement. Le verrou nécessite un système de fichiers prenant en charge `flock`.

@@ -7,6 +7,7 @@ import threading
 import time
 import unittest
 import xml.etree.ElementTree as ET
+from html.parser import HTMLParser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import patch
 
@@ -460,6 +461,44 @@ class CLITest(unittest.TestCase):
             result = subprocess.run([sys.executable, '-B', '-m', 'apiprobe', '--history', first.name, second.name],
                                     capture_output=True, text=True)
             self.assertEqual(result.returncode, 2); self.assertEqual(result.stdout, '')
+
+    def test_history_html_offline_thresholds_and_redaction(self):
+        class Document(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.tags = []
+            def handle_starttag(self, tag, attrs):
+                self.tags.append(tag)
+        with tempfile.NamedTemporaryFile(mode='w+', encoding='utf-8') as report:
+            data = {'passed': False, 'results': [{'request': 1, 'id': 'health', 'passed': False,
+                    'message': 'Response JSON assertion failed', 'elapsed_ms': 3}]}
+            json.dump(data, report); report.flush()
+            command = [sys.executable, '-B', '-m', 'apiprobe', '--history', report.name, '--history-html']
+            result = subprocess.run(command + ['--expect-id', 'missing', '--min-success-percent', '100'],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn('missing: no observations; missing=1', result.stdout)
+            self.assertIn('health: passed=0 failed=1', result.stdout)
+            self.assertIn('History exit code: 1', result.stdout)
+            self.assertNotIn('Response JSON assertion failed', result.stdout)
+            parser = Document(); parser.feed(result.stdout)
+            for tag in ('html', 'title', 'main', 'h1', 'ul', 'li'):
+                self.assertIn(tag, parser.tags)
+            success = subprocess.run(command, capture_output=True, text=True)
+            self.assertEqual(success.returncode, 0)
+            self.assertIn('History exit code: 0', success.stdout)
+            threshold = subprocess.run(command + ['--min-success-percent', '100'], capture_output=True, text=True)
+            self.assertEqual(threshold.returncode, 1)
+            self.assertIn('History exit code: 1', threshold.stdout)
+            data['results'][0]['message'] = 'secret-marker'
+            report.seek(0); report.truncate(); json.dump(data, report); report.flush()
+            invalid = subprocess.run(command, capture_output=True, text=True)
+            self.assertEqual(invalid.returncode, 2)
+            self.assertEqual(invalid.stdout, '')
+            self.assertNotIn('secret-marker', invalid.stderr)
+            without_history = subprocess.run([sys.executable, '-B', '-m', 'apiprobe', '--history-html', report.name],
+                                             capture_output=True, text=True)
+            self.assertEqual(without_history.returncode, 2)
 
     def test_history_expected_identifiers(self):
         with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8') as report:

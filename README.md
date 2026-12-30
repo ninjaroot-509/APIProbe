@@ -78,6 +78,8 @@ Pour signaler un taux insuffisant en CI, ajoutez `--min-success-percent 95` à `
 
 Pour détecter ces absences totales, ajoutez `--expect-id health --expect-id payments` à `--history` pour chaque identifiant public attendu. Les mêmes règles d'identifiants que pour les collections s'appliquent ; les doublons sont refusés. Un identifiant attendu absent de tous les rapports affiche `no observations` et le nombre de rapports manquants, puis provoque le code 1, même si le seuil de couverture est zéro. Ce n'est pas un échec de requête observé et aucun taux de succès ou durée n'est inventé. Les autres identifiants présents restent analysés ; sans `--expect-id`, le comportement reste inchangé.
 
+Ajoutez `--history-html` à `--history` pour produire sur la sortie standard un document HTML autonome, par exemple `python -m apiprobe --history rapport.json --history-html > historique.html`. Les identifiants publics et les mêmes statistiques expurgées sont affichés ; les seuils et codes de sortie restent identiques à la synthèse texte. Aucun fichier externe ni connexion réseau n'est requis.
+
 ## Exemple de validation périodique hors ligne
 
 Sur un système POSIX, `python examples/scheduled_validate.py examples/synthetic-collection.json /chemin/prive/apiprobe-history` exécute **une seule** validation `--validate` sans connexion ni lecture de jeton. Un planificateur externe peut lancer cette commande périodiquement depuis la racine du projet ; aucun planificateur n'est configuré par l'exemple. La collection fournie est synthétique et ne contacte pas le serveur indiqué. Cette validation ne surveille pas la disponibilité d'une API.

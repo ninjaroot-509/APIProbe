@@ -212,9 +212,12 @@ def main():
     parser.add_argument('--min-success-percent', type=float, help='Fail history if any success rate is below this percentage')
     parser.add_argument('--min-coverage-percent', type=float, help='Fail history if any identifier occurs in fewer reports than this percentage')
     parser.add_argument('--expect-id', action='append', metavar='ID', help='Require a public identifier to appear in history; repeat for each ID')
+    parser.add_argument('--history-html', action='store_true', help='Render the history summary as standalone HTML')
     parser.add_argument('collection', nargs='?', help='Path to a JSON collection or saved report')
     parser.add_argument('current_report', nargs='?', help='Current report for comparison')
     args = parser.parse_args()
+    if args.history_html and not args.history:
+        parser.error('--history-html requires --history')
     if args.expect_id is not None and (not args.history or any(not valid_id(value) for value in args.expect_id)
                                        or len(set(args.expect_id)) != len(args.expect_id)):
         parser.error('--expect-id requires --history and distinct valid public identifiers')
@@ -245,8 +248,9 @@ def main():
                     counts[4] = 0 if row['passed'] else (counts[4] if counts[3] == report_index - 1 else 0) + 1
                     counts[3], counts[5] = report_index, row['passed']
             below_threshold = False
+            lines = []
             for identifier in sorted(set(args.expect_id or ()) - history.keys()):
-                print(f'{identifier}: no observations; missing={len(args.history)}')
+                lines.append(f'{identifier}: no observations; missing={len(args.history)}')
                 below_threshold = True
             for identifier, (passed, failed, durations, last_index, streak, last_passed) in sorted(history.items()):
                 missing = len(args.history) - passed - failed
@@ -260,9 +264,20 @@ def main():
                 latest = 'missing' if last_index != len(args.history) - 1 else ('pass' if last_passed else 'fail')
                 if latest == 'missing':
                     streak = 0
-                print(f'{identifier}: passed={passed} failed={failed} missing={missing} success_rate={rate:.2f}% '
+                lines.append(f'{identifier}: passed={passed} failed={failed} missing={missing} success_rate={rate:.2f}% '
                       f'durations={len(durations)} median_ms={median} maximum_ms={maximum} p95_ms={p95} '
                       f'latest={latest} consecutive_failures={streak}')
+            if args.history_html:
+                print('<!doctype html><html lang="en"><head><meta charset="utf-8">'
+                      '<title>APIProbe history summary</title></head><body><main>'
+                      '<h1>APIProbe history summary</h1>')
+                print(f'<p>History exit code: {1 if below_threshold else 0}</p><ul>')
+                for line in lines:
+                    print(f'<li>{html.escape(line)}</li>')
+                print('</ul></main></body></html>')
+            else:
+                for line in lines:
+                    print(line)
             return 1 if below_threshold else 0
         except (OSError, ValueError, UnicodeError, RecursionError, OverflowError):
             print('Could not read valid identified reports', file=sys.stderr)

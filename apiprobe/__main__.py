@@ -27,6 +27,10 @@ def unique_object(pairs):
     return result
 
 
+def reject_json_constant(value):
+    raise ValueError('Invalid JSON constant')
+
+
 def canonical_json(value):
     return json.dumps(value, sort_keys=True, separators=(',', ':'), allow_nan=False)
 
@@ -113,7 +117,7 @@ def run_item(item, validate_only=False, check_env=False):
                 if len(body) > MAX_BODY_BYTES:
                     return False, 'Response JSON assertion failed'
                 try:
-                    decoded = json.loads(body, object_pairs_hook=unique_object)
+                    decoded = json.loads(body, object_pairs_hook=unique_object, parse_constant=reject_json_constant)
                     body_matches = ((expected_json is None or canonical_json(decoded) == expected_json)
                                     and all(canonical_json(resolve_pointer(decoded, tokens)) == expected
                                             for tokens, expected in expected_pointers))

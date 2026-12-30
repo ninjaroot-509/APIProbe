@@ -449,8 +449,8 @@ class CLITest(unittest.TestCase):
                  patch('builtins.print') as output:
                 self.assertEqual(main(), 0); connection.assert_not_called()
                 self.assertEqual([call.args[0] for call in output.call_args_list], [
-                    'alpha: passed=1 failed=1 missing=0 success_rate=50.00% durations=2 median_ms=1.0 maximum_ms=1',
-                    'beta: passed=0 failed=1 missing=1 success_rate=0.00% durations=1 median_ms=1 maximum_ms=1'])
+                    'alpha: passed=1 failed=1 missing=0 success_rate=50.00% durations=2 median_ms=1.0 maximum_ms=1 p95_ms=1',
+                    'beta: passed=0 failed=1 missing=1 success_rate=0.00% durations=1 median_ms=1 maximum_ms=1 p95_ms=1'])
             second.seek(0); second.truncate(); second.write('x' * (1024 * 1024 + 1)); second.flush()
             result = subprocess.run([sys.executable, '-B', '-m', 'apiprobe', '--history', first.name, second.name],
                                     capture_output=True, text=True)
@@ -460,6 +460,25 @@ class CLITest(unittest.TestCase):
             result = subprocess.run([sys.executable, '-B', '-m', 'apiprobe', '--history', first.name, second.name],
                                     capture_output=True, text=True)
             self.assertEqual(result.returncode, 2); self.assertEqual(result.stdout, '')
+
+    def test_history_p95_nearest_rank_and_missing(self):
+        with tempfile.TemporaryDirectory() as directory:
+            paths = []
+            for index in range(20):
+                rows = [{'request': 1, 'id': 'alpha', 'passed': True,
+                         'message': 'HTTP 200; expected 200', 'elapsed_ms': 1000 if index == 19 else index}]
+                if index < 2:
+                    rows.append({'request': 2, 'id': 'beta', 'passed': True,
+                                 'message': 'HTTP 200; expected 200', 'elapsed_ms': index * 8})
+                path = os.path.join(directory, str(index))
+                with open(path, 'w', encoding='utf-8') as report:
+                    json.dump({'passed': True, 'results': rows}, report)
+                paths.append(path)
+            result = subprocess.run([sys.executable, '-B', '-m', 'apiprobe', '--history', *paths],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0)
+            self.assertIn('durations=20 median_ms=9.5 maximum_ms=1000 p95_ms=18', result.stdout)
+            self.assertIn('beta: passed=2 failed=0 missing=18 success_rate=100.00% durations=2 median_ms=4.0 maximum_ms=8 p95_ms=8', result.stdout)
 
     def test_history_duration_stats_reordered_and_missing(self):
         def report(rows):

@@ -14,6 +14,8 @@ import xml.etree.ElementTree as ET
 from urllib.parse import urlsplit
 
 MAX_BODY_BYTES = 1024 * 1024
+REQUEST_FIELDS = {'url', 'id', 'timeout', 'expect_status', 'expect_headers',
+                  'expect_json', 'expect_json_pointers', 'bearer_token_env', 'max_elapsed_ms'}
 
 
 def unique_object(pairs):
@@ -53,6 +55,8 @@ def resolve_pointer(value, tokens):
 
 def run_item(item, validate_only=False, check_env=False):
     try:
+        if set(item) - REQUEST_FIELDS:
+            raise ValueError('Unknown request field')
         raw_url = item['url']
         if not isinstance(raw_url, str) or any(ord(char) <= 32 or ord(char) == 127 for char in raw_url):
             raise ValueError('Invalid URL characters')

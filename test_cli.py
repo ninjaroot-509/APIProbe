@@ -104,6 +104,17 @@ class CLITest(unittest.TestCase):
                 self.assertEqual(result.returncode, code)
                 self.assertNotIn('secret-header-value', result.stdout + result.stderr)
 
+    def test_unknown_request_fields_fail_without_connection(self):
+        item = {'url': 'http://127.0.0.1/', 'expect_staus': 500}
+        with patch('apiprobe.__main__.http.client.HTTPConnection') as connection:
+            self.assertFalse(run_item(item)[0])
+            self.assertFalse(run_item(item, validate_only=True)[0])
+            connection.assert_not_called()
+        for options in (('--validate',), ('--check-env',), ('--json',)):
+            result = self.run_cli([item], *options)
+            self.assertEqual(result.returncode, 1)
+            self.assertNotIn('expect_staus', result.stdout + result.stderr)
+
     def test_invalid_header_assertions_do_not_connect(self):
         for headers in ([], {'X-Probe': 1}, {'': 'value'}):
             with self.subTest(headers=headers), patch('apiprobe.__main__.http.client.HTTPConnection') as connection:
